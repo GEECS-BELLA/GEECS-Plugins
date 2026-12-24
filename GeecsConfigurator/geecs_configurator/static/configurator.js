@@ -16,6 +16,21 @@
   }
   //: What the setups surface (setups.js) asks of this page: the operator, and whether the form holds an unsaved edit or a write is under way (Apply's link warns on one, and the page is not left).
   window.GeecsConfiguratorPage = { operator: function () { return operator ? operator.value.trim() : ""; }, dirty: function () { return false; } };
+  // The rail and the open file's strip scroll inside themselves: the chosen kind and file are in view when the page opens.
+  var here = document.querySelector(".rail [aria-current]");
+  if (here) { var rail = here.closest(".rail"); rail.scrollTop = here.offsetTop + here.offsetHeight + 40 - rail.clientHeight; }
+  var open = document.querySelector(".docs.beside [aria-current]");
+  if (open) { var strip = open.closest(".docs"); strip.scrollTop = open.offsetTop - open.offsetHeight; }
+  // Find over a kind's files: it hides rows, nothing else.
+  var findDoc = document.getElementById("find-doc");
+  if (findDoc) {
+    var sift = function () {
+      var q = findDoc.value.trim().toLowerCase(), rows = Array.from(document.querySelectorAll(".docs a")), shown = 0;
+      rows.forEach(function (a) { a.hidden = a.textContent.toLowerCase().indexOf(q) < 0; if (!a.hidden) shown++; });
+      document.getElementById("find-doc-count").textContent = q ? shown + " of " + rows.length + " shown" : "";
+    };
+    findDoc.addEventListener("input", sift); sift();  // a reload may put the words back
+  }
   // ---- New (a kind that starts blank): the embed's start form in its drawer; a created document opens here.
   var newDoc = document.getElementById("new-doc");
   if (newDoc) newDoc.addEventListener("click", function () {
@@ -93,7 +108,7 @@
   function edited() { drawTier(); yamlSoon(); }
   // Draw the form on `value`. A setup's steps are helped by the scanner's device list (setup-devices.js), once it is here.
   function mount(value, ro, onChange) {
-    form = GeecsForm.mount($("#form"), { schema: schema, value: value, readOnly: ro, onChange: onChange,
+    form = GeecsForm.mount($("#form"), { help: $("#help"), schema: schema, value: value, readOnly: ro, onChange: onChange,
       suggest: kind === "setup" ? function (path, doc) { return GeecsSetupDevices.suggest(devices, path, doc); } : undefined });
   }
   if (kind === "setup") GeecsSetupDevices.read(GeecsConfigurator.caller(root), query).then(function (got) {

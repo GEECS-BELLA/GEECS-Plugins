@@ -225,7 +225,7 @@ function el(tag) {
     getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
     removeAttribute(k) { delete this.attrs[k]; },
     appendChild(c) { c.parentNode = this; this.children.push(c); if (this.tagName === "SELECT" && c.attrs.selected !== undefined) this.value = c.attrs.value; return c; },
-    removeChild(c) { this.children = this.children.filter((x) => x !== c); },
+    removeChild(c) { c.parentNode = null; this.children = this.children.filter((x) => x !== c); },
     addEventListener(k, fn) { this.on[k] = fn; },
     get firstChild() { return this.children[0] || null; },
     get textContent() { return this._t + this.children.map((c) => c.textContent).join(""); },
@@ -237,6 +237,8 @@ const walk = (n, f, out = []) => { if (f(n)) out.push(n); n.children.forEach((c)
 const at = (host, path) => walk(host, (n) => n.attrs["data-path"] === path)[0];
 const control = (field) => walk(field, (n) => ["INPUT", "SELECT", "TEXTAREA"].includes(n.tagName))[0];
 const button = (scope, text) => walk(scope, (n) => n.tagName === "BUTTON" && n.textContent === text)[0];
+// open every folded item under a node (a folded item's fields are not drawn until it is opened)
+const openItems = (scope) => { for (let b; (b = walk(scope, (n) => n.attrs["aria-expanded"] === "false")[0]); ) b.on.click(); };
 """
 
 _MOUNT = (
@@ -480,6 +482,7 @@ const F = require(process.argv[1]);
 const [S, D] = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const fire = (c, text) => { c.value = text; (c.on.input || c.on.change)({ target: c }); };
 const host = el("div"), form = F.mount(host, { schema: S, value: D });
+openItems(host);
 const controls = () => walk(host, (n) => ["INPUT", "SELECT", "TEXTAREA"].includes(n.tagName) && n.attrs.disabled === undefined && n.attrs["aria-label"] !== "new key");
 // every enabled control touched with the text it shows: nothing changes
 controls().forEach((c) => fire(c, c.tagName === "TEXTAREA" ? c.textContent : c.value));
@@ -791,13 +794,17 @@ out.adder = opts(walk(host, (n) => n.attrs["aria-label"] === "add a step")[0]);
 // the measure: its variant's help, its reference, the scalars it can write
 const measure = sections(host)[2];
 out.measure = [opts(control(measure)), walk(measure, (n) => n.tagName === "A")[0].attrs.href, walk(measure, (n) => n.tagName === "SUMMARY" && n.textContent.startsWith("Can write"))[0].textContent];
-// an ROI's bounds: one named row per axis, a pair per row
-out.rows = walk(step0, (n) => n.attrs.class === "field" && (n.attrs["data-path"] || "").startsWith("steps.0.bounds.")).map((f) => [f.children[0].textContent, walk(f, (n) => n.tagName === "INPUT").map((i) => i.value)]);
-// open the item: its body shows, and stays open across a redraw elsewhere and a move
+// open the item: its body is drawn and shows
 button(header0, "▸").on.click();
 out.opened = body0.attrs.hidden === undefined;
+// an ROI's bounds: one named row per axis, a pair per row
+out.rows = walk(step0, (n) => n.attrs.class === "field" && (n.attrs["data-path"] || "").startsWith("steps.0.bounds.")).map((f) => [f.children[0].textContent, walk(f, (n) => n.tagName === "INPUT").map((i) => i.value)]);
+// an open item stays open across a redraw elsewhere and a move
 const add = walk(host, (n) => n.attrs["aria-label"] === "add a step")[0];
+let focused = null; const make = document.createElement;
+document.createElement = (t) => { const e = make(t); e.focus = () => { focused = e; }; return e; };
 add.value = "rotate"; add.on.change({ target: add });
+document.createElement = make; out.focusAfterAdd = focused === control(at(host, "steps.2"));
 out.added = [form.value().steps.map((s) => s.step), form.value().steps[2]];
 const isOpen = (p) => at(host, p).children[1].attrs.hidden === undefined;
 out.openAfterAdd = [isOpen("steps.0"), isOpen("steps.1"), isOpen("steps.2")];
@@ -810,9 +817,11 @@ out.lineChoices = opts(control(roiNow.children[0]));
 out.lineRows = walk(roiNow, (n) => n.attrs.class === "field" && (n.attrs["data-path"] || "").startsWith("steps.1.bounds.")).map((f) => f.children[0].textContent);
 // a trace recipe's one-pair ROI: one row, x
 const host3 = el("div"); F.mount(host3, { schema: S, value: Object.assign({}, D, { input: { kind: "line" }, steps: [{ step: "roi", bounds: [[1, 9]] }] }) });
+openItems(host3);
 out.traceRows = walk(at(host3, "steps.0"), (n) => n.attrs.class === "field" && (n.attrs["data-path"] || "").startsWith("steps.0.bounds.")).map((f) => f.children[0].textContent);
 // an emptied ROI fills its rows as typed: x's pair at index 1, y's left open
 const host2 = el("div"), form2 = F.mount(host2, { schema: S, value: Object.assign({}, D, { steps: [{ step: "roi", bounds: [] }] }) });
+openItems(host2);
 const xLow = walk(at(host2, "steps.0.bounds.1"), (n) => n.tagName === "INPUT")[0];
 fire(xLow, "5");
 out.padded = form2.value().steps[0].bounds;
@@ -860,6 +869,7 @@ _UNKNOWN = (
 const F = require(process.argv[1]);
 const [S, D] = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const host = el("div"), form = F.mount(host, { schema: S, value: D });
+openItems(host);
 const header = at(host, "steps.0").children[0];
 const sel = control(header);
 console.log(JSON.stringify({
@@ -935,6 +945,7 @@ def test_adding_by_choice_opens_the_new_item_and_open_items_move_with_their_plac
     steps, added = laid_out["added"]
     assert steps == ["roi", "median", "rotate"] and added == {"step": "rotate"}
     assert laid_out["openAfterAdd"] == [True, False, True]
+    assert laid_out["focusAfterAdd"] is True
     assert laid_out["openAfterMove"] == [["median", "roi", "rotate"], False, True]
 
 
@@ -1023,6 +1034,7 @@ out.trimmed = [f2.value().pair, at(h2, "pair").attrs.class, walk(at(h2, "pair"),
 // an ROI holding an over-long bound: that bound is a list item with its Remove; trimmed, named rows again
 const roi = [{ step: "roi", bounds: [[10, 200, 7], [5, 300]] }];
 const h3 = el("div"), f3 = F.mount(h3, { schema: S, value: Object.assign({}, D, { steps: roi }) });
+openItems(h3);
 out.roiLong = [!!at(h3, "steps.0.bounds.0.2"), drop(h3, "steps.0.bounds.0.2")];
 out.roiTrimmed = [f3.value().steps[0].bounds, walk(at(h3, "steps.0"), (n) => n.attrs.class === "field" && (n.attrs["data-path"] || "").startsWith("steps.0.bounds.")).map((f) => f.children[0].textContent)];
 // a stored pair one member short: a pair, its missing member open; typing it fills the pair
@@ -1122,6 +1134,7 @@ const suggest = (path, doc) => {
   return words && { options: words.map((w) => ({ value: w, label: "word " + w })), hint: "one of " + words.join(", ") };
 };
 const form = F.mount(host, { schema: S, value: D, suggest });
+button(at(host, "steps.0"), "▸").on.click();
 const value = at(host, "steps.0.value"), device = at(host, "steps.0.device");
 const input = control(value), list = walk(value, (n) => n.tagName === "DATALIST")[0];
 const options = () => list.children.map((o) => [o.value, o.textContent]);
@@ -1142,6 +1155,10 @@ input.on.blur(); type(control(device), "C"); input.on.focus();
 out.none = [options(), hint()];
 out.sameFields = at(host, "steps.0.value") === value && control(value) === input;
 const plain = el("div"); F.mount(plain, { schema: S, value: D });
+button(at(plain, "steps.0"), "▸").on.click();
+// an item opened after the answers arrived is helped as it opens
+const late = el("div"); F.mount(late, { schema: S, value: D, suggest }); button(at(late, "steps.0"), "▸").on.click();
+out.late = walk(at(late, "steps.0.value"), (n) => n.attrs.class === "hint" && n.attrs.hidden === undefined).map((n) => n.textContent);
 out.plain = [walk(plain, (n) => n.tagName === "DATALIST").length, control(at(plain, "steps.0.value")).attrs.list === undefined, Object.keys(control(at(plain, "steps.0.value")).on)];
 console.log(JSON.stringify(out));
 """
@@ -1163,6 +1180,7 @@ def test_suggestions_arrive_and_follow_a_sibling_without_a_redraw(suggested: dic
     assert suggested["followed"] == [b, ["one of 1, 2"]]
     assert suggested["none"] == [[], []]
     assert suggested["sameFields"] is True
+    assert suggested["late"] == ["one of on, off"]
 
 
 def test_an_offered_word_stays_a_word_and_other_text_is_typed_freely(suggested: dict) -> None:  # fmt: skip
@@ -1172,6 +1190,562 @@ def test_an_offered_word_stays_a_word_and_other_text_is_typed_freely(suggested: 
 
 def test_a_page_that_suggests_nothing_draws_as_before(suggested: dict) -> None:
     assert suggested["plain"] == [0, True, ["input"]]
+
+
+# ---------------------------------------------------------------------------
+# Long lists: every item that is a panel of fields folds to its header.
+
+LONG = {
+    "type": "object",
+    "tier": "maintainer",
+    "$defs": {
+        "Device": {
+            "type": "object",
+            "description": "One device.",
+            "properties": {
+                "note": {"type": "string", "default": "", "description": "A line."},
+                "description": {"type": "string", "description": "What it is."},
+                "axes": {"type": "array", "items": {"type": "string"}},
+                "parts": {"type": "array", "items": {"$ref": "#/$defs/Device"}},
+                "family": {"type": "string", "description": "Its ``family``."},
+            },
+            "required": ["family"],
+        }
+    },
+    "properties": {
+        "devices": {
+            "type": "object",
+            "description": "Name to device.",
+            "additionalProperties": {"$ref": "#/$defs/Device"},
+        },
+        "rows": {"type": "array", "items": {"$ref": "#/$defs/Device"}},
+        "plain": {"type": "integer", "default": 3, "description": "How many."},
+        "bare": {"type": "string"},
+    },
+}
+LONG_DOC = {
+    "devices": {
+        "UC_a": {
+            "note": "n",
+            "description": "A camera.",
+            "axes": ["x"],
+            "family": "cam",
+        },  # fmt: skip
+        "UC_b": {"family": "cam", "note": "n", "description": "long " * 20},
+        "UC_c": {"family": "stage"},
+        "UC_d": {"family": "stage", "parts": [{"family": "axis"}]},
+    },
+    "rows": [{"family": "one"}, {"family": "two"}, {"family": "three"}],
+}
+
+_FOLDS = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const [S, D] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const fire = (c, text) => { c.value = text; (c.on.input || c.on.change)({ target: c }); };
+const toggle = (p) => walk(at(host, p), (n) => n.attrs["aria-expanded"] !== undefined)[0];
+const isOpen = (p) => [toggle(p).attrs["aria-expanded"] === "true", at(host, p).children[1].attrs.hidden === undefined, at(host, p).children[1].children.length > 0];
+const gistOf = (p) => walk(at(host, p), (n) => n.attrs.class === "gist")[0].textContent;
+const host = el("div"), form = F.mount(host, { schema: S, value: D }), out = {};
+const keys = ["devices.UC_a", "devices.UC_b", "devices.UC_c", "devices.UC_d"], rows = ["rows.0", "rows.1", "rows.2"];
+out.closed = keys.concat(rows).map(isOpen);
+out.titles = [keys[0], rows[1]].map((p) => walk(at(host, p), (n) => n.attrs.class === "eyebrow")[0].textContent);
+out.gists = [gistOf(keys[0]), gistOf(keys[1]).slice(0, 24), gistOf(keys[2])];
+out.untouched = F.equal(form.value(), D);
+// open, then a redraw elsewhere and a reorder: what is open stays open, with its item
+toggle(rows[0]).on.click();
+out.opened = isOpen(rows[0]);
+button(at(host, rows[0]), "Down").on.click();
+out.moved = [form.value().rows.map((r) => r.family), rows.map((p) => isOpen(p)[1])];
+// an edit inside marks the item, its text put back unmarks it, and its gist follows
+form.reset(); const stored = control(at(host, "rows.1.family"));
+fire(stored, "2"); out.marked = [at(host, "rows.1").attrs["data-changed"], at(host, "rows.0").attrs["data-changed"], gistOf("rows.1")];
+fire(stored, "two"); out.unmarked = at(host, "rows.1").attrs["data-changed"];
+// a new entry and a new item open
+const key = walk(at(host, "devices"), (n) => n.attrs["aria-label"] === "new key")[0];
+key.value = "UC_new"; button(key.parentNode.parentNode, "Add").on.click();
+out.addedKey = isOpen("devices.UC_new");
+const list = at(host, "rows"); button(list, "Add").on.click();
+out.addedRow = [isOpen("rows.3"), isOpen("rows.2")[0]];
+// expand and collapse all, and only on a list of more than a few
+form.reset();
+out.bulk = [!!button(at(host, "devices"), "Expand all"), !!button(at(host, "rows"), "Expand all")];
+button(at(host, "devices"), "Expand all").on.click();
+out.expanded = keys.map((k) => isOpen(k).every(Boolean));
+out.nested = [isOpen("devices.UC_d.parts.0")[1], gistOf("devices.UC_d.parts.0")];
+button(at(host, "devices"), "Collapse all").on.click();
+out.collapsed = keys.map((k) => isOpen(k)[1]);
+// an error opens the item it is in, and only that one; it stays open once the error is gone
+form.setErrors([{ loc: ["devices", "UC_c", "family"], msg: "no such family" }]);
+out.error = [keys.map((k) => isOpen(k)[1]), walk(at(host, "devices.UC_c.family"), (n) => n.attrs.class === "err")[0].textContent];
+form.setErrors([]); out.errorGone = isOpen("devices.UC_c")[1];
+// opened by its own toggle, an item's nested items read their gists too
+toggle("devices.UC_d").on.click(); out.nestedByToggle = gistOf("devices.UC_d.parts.0");
+// read-only: folds still open
+const ro = el("div"); F.mount(ro, { schema: S, value: D, readOnly: true });
+button(at(ro, "devices"), "Expand all").on.click();
+out.readOnly = !!at(ro, "devices.UC_b.family");
+console.log(JSON.stringify(out));
+"""
+)
+
+
+@pytest.fixture(scope="module")
+def folds() -> dict:
+    return _node(_FOLDS, json.dumps([LONG, LONG_DOC]))
+
+
+def test_every_item_of_fields_is_closed_and_undrawn_until_opened(folds: dict) -> None:
+    assert folds["closed"] == [[False, False, False]] * 7
+    assert folds["opened"] == [True, True, True]
+    assert folds["titles"] == ["UC_a", "#2"]
+    assert folds["untouched"] is True
+
+
+def test_an_objects_gist_reads_its_identity_first_and_long_prose_last(folds: dict) -> None:  # fmt: skip
+    assert folds["gists"] == ["family=cam · A camera. note=n axes=[x]", "family=cam note=n · long", "family=stage"]  # fmt: skip
+
+
+def test_open_items_move_with_their_place_and_new_ones_open(folds: dict) -> None:
+    assert folds["moved"] == [["two", "one", "three"], [False, True, False]]
+    assert folds["addedKey"] == [True] * 3
+    assert folds["addedRow"] == [[True] * 3, False]
+
+
+def test_an_edit_inside_an_item_marks_the_item(folds: dict) -> None:
+    assert folds["marked"] == ["true", "false", "family=2"]
+    assert folds["unmarked"] == "false"
+
+
+def test_expand_and_collapse_all_on_a_list_of_more_than_a_few(folds: dict) -> None:
+    assert folds["bulk"] == [True, False]
+    assert folds["expanded"] == [True] * 4 and folds["collapsed"] == [False] * 4
+    assert folds["readOnly"] is True
+
+
+def test_items_inside_an_item_fold_with_their_own_gists(folds: dict) -> None:
+    assert folds["nested"] == [False, "family=axis"]
+    assert folds["nestedByToggle"] == "family=axis"
+
+
+def test_an_error_opens_its_item_alone(folds: dict) -> None:
+    assert folds["error"] == [[False, False, True, False], "no such family"]
+    assert folds["errorGone"] is True
+
+
+# ---------------------------------------------------------------------------
+# Find over a long list's folded items: it hides, and never what a save would send or refuse.
+
+_FIND = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const [S, D, S2, D2] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const host = el("div"), form = F.mount(host, { schema: S, value: D }), out = {};
+const box = () => walk(at(host, "devices"), (n) => n.attrs["aria-label"] === "Find in Devices")[0];
+const find = (text) => { const b = box(); b.value = text; b.on.input({ target: b }); };
+const shown = () => form.value().devices && Object.keys(form.value().devices).filter((k) => at(host, "devices." + k).attrs.hidden === undefined);
+const said = () => walk(at(host, "devices"), (n) => n.attrs.role === "status")[0].textContent;
+const fire = (c, text) => { c.value = text; (c.on.input || c.on.change)({ target: c }); };
+const toggle = (k) => walk(at(host, "devices." + k), (n) => n.attrs["aria-expanded"] !== undefined)[0];
+out.short = walk(at(host, "rows"), (n) => n.attrs.type === "search").length;
+out.all = [shown().length, said()];
+find("D3"); out.byName = [shown(), said()];
+find("stage"); out.byGist = shown();
+button(at(host, "devices"), "Expand all").on.click();
+out.expanded = Object.keys(D.devices).filter((k) => toggle(k).attrs["aria-expanded"] === "true");
+find("nothing has this"); out.none = [shown(), said(), F.equal(form.value(), D)];
+// an edited item, and one in error, stay whatever the words are; the words outlive the redraw an error makes
+find(""); toggle("d1").on.click(); fire(control(at(host, "devices.d1.family")), "edited"); find("d3"); out.edited = shown();
+form.setErrors([{ loc: ["devices", "d5", "family"], msg: "no" }]); out.error = [shown(), box().value];
+// a choice is found by the word its header shows
+const steps = el("div"); F.mount(steps, { schema: S2, value: D2 });
+walk(steps, (n) => n.attrs.type === "search")[0].on.input({ target: { value: "wait" } });
+out.choice = D2.steps.map((_, i) => i).filter((i) => at(steps, "steps." + i).attrs.hidden === undefined);
+console.log(JSON.stringify(out));
+"""
+)
+
+
+_FIND_MOVES = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const [S, D] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const host = el("div"), form = F.mount(host, { schema: S, value: D }), out = {};
+const box = (p) => walk(at(host, p), (n) => n.attrs.type === "search")[0];
+const shown = (p) => [...Array(12).keys()].filter((i) => at(host, p + "." + i).attrs.hidden === undefined);
+["0", "1"].forEach((i) => button(at(host, "groups." + i), "▸").on.click());
+let b = box("groups.0.rows"); b.value = "x5"; b.on.input({ target: b });
+out.found = shown("groups.0.rows");
+button(at(host, "groups.0.rows.5"), "Up").on.click(); out.up = [shown("groups.0.rows"), form.value().groups[0].rows.map((r) => r.a).slice(3, 7)];
+button(at(host, "groups.0"), "Down").on.click(); out.down = [box("groups.0.rows").value, box("groups.1.rows").value, shown("groups.0.rows").length];
+button(at(host, "groups.0"), "Remove").on.click(); out.removed = box("groups.0.rows").value;
+console.log(JSON.stringify(out));
+"""
+)
+
+
+def test_finds_words_move_with_their_list_and_a_moved_item_shows() -> None:
+    row = {"type": "object", "properties": {"a": {"type": "string"}}}
+    group = {"type": "object", "properties": {"rows": {"type": "array", "items": row}}}
+    schema = {"type": "object", "properties": {"groups": {"type": "array", "items": group}}}  # fmt: skip
+    doc = {"groups": [{"rows": [{"a": f"{g}{i}"} for i in range(12)]} for g in "xy"]}
+    out = _node(_FIND_MOVES, json.dumps([schema, doc]))
+    assert out["found"] == [5]
+    assert out["up"] == [[4, 5], ["x3", "x5", "x4", "x6"]]  # both that changed place
+    assert out["down"] == ["", "x5", 12]
+    assert out["removed"] == "x5"
+
+
+def test_find_hides_items_but_never_one_edited_or_in_error() -> None:
+    devices = {f"d{i}": {"family": "stage" if i == 7 else "cam"} for i in range(12)}
+    steps = [DOC["steps"][i == 4] for i in range(12)]
+    out = _node(_FIND, json.dumps([LONG, {**LONG_DOC, "devices": devices}, SCHEMA, {**DOC, "steps": steps}]))  # fmt: skip
+    assert out["short"] == 0  # a short list has no Find
+    assert out["all"] == [12, ""]
+    assert out["byName"] == [["d3"], "1 of 12 shown"]
+    assert out["byGist"] == ["d7"] and out["expanded"] == ["d7"]
+    assert out["none"] == [[], "0 of 12 shown", True]
+    assert out["edited"] == ["d1", "d3"]
+    assert out["error"] == [["d1", "d3", "d5"], "d3"]
+    assert out["choice"] == [4]
+
+
+# ---------------------------------------------------------------------------
+# Descriptions: under each field, or (mount's `help`) in one element, the focused one's.
+
+_HELP = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const [S, D, R, RD] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const hints = (h) => walk(h, (n) => (n.attrs.class || "").split(" ")[0] === "hint" && n.attrs.hidden === undefined).length;
+// every control's described-by element is drawn, with the description
+const describes = (h, c) => { const id = c.attrs["aria-describedby"], e = walk(h, (n) => n.attrs.id === id)[0]; return e && e.textContent; };
+const out = {};
+const inline = el("div"); F.mount(inline, { schema: S, value: D });
+out.inline = [hints(inline), describes(inline, control(at(inline, "plain")))];
+let host = el("div"), help = el("div"), form = F.mount(host, { schema: S, value: D, help });
+const send = (kind, target) => host.children[host.children.length - 1].on[kind]({ target });
+const said = () => help.children.map((c) => c.tagName === "DIV" ? c.children.map((x) => x.textContent) : c.textContent);
+out.nothing = said();
+out.apart = [hints(host), describes(host, control(at(host, "plain")))];
+send("focusin", control(at(host, "plain"))); out.focused = said();
+send("focusin", control(at(host, "bare"))); out.bare = said();
+// a heading and an item by a click, an item's field once it is drawn
+send("click", walk(at(host, "devices"), (n) => n.tagName === "SUMMARY")[0]); out.heading = said();
+send("click", walk(at(host, "devices.UC_c"), (n) => n.attrs.class === "gist")[0]); out.item = said();
+button(at(host, "devices.UC_c"), "▸").on.click();
+const family = control(at(host, "devices.UC_c.family"));
+send("focusin", family); out.itemField = [said(), describes(host, family)];
+// a list's word with no description of its own is its list's
+button(at(host, "devices.UC_a"), "▸").on.click();
+send("focusin", control(at(host, "devices.UC_a.axes.0"))); out.word = said()[0][0];
+// a redraw keeps what is shown while it is still drawn, and drops it with its field
+send("focusin", control(at(host, "devices.UC_c.family")));
+button(at(host, "rows"), "Add").on.click(); out.kept = said()[0][0];
+const old = host.children[host.children.length - 1], gone = button(at(host, "devices.UC_c"), "Remove");
+gone.on.click(); out.dropped = said();
+old.on.click({ target: gone }); out.afterDetachedClick = said();  // the click that redrew reaches the old form last
+// a choice: its variant's description, reference and scalars, never drawn in the form
+host = el("div"); help = el("div"); F.mount(host, { schema: R, value: RD, help });
+const measure = walk(host, (n) => n.attrs["data-section"] === "Measure")[0];
+send("focusin", control(measure)); out.choice = [said()[0][0], help.textContent.includes("Beam statistics."), walk(help, (n) => n.tagName === "A").length, walk(help, (n) => n.tagName === "SUMMARY").length];
+out.choiceInForm = [walk(host, (n) => n.tagName === "A").length, describes(host, control(measure))];
+console.log(JSON.stringify(out));
+"""
+)
+
+
+@pytest.fixture(scope="module")
+def helped() -> dict:
+    return _node(_HELP, json.dumps([LONG, LONG_DOC, RECIPE, RECIPE_DOC]))
+
+
+def test_without_a_help_element_a_description_is_under_its_field(helped: dict) -> None:
+    assert helped["inline"] == [2, "How many."]  # the field's, and the list's
+
+
+def test_a_help_element_takes_every_description_and_keeps_it_tied(helped: dict) -> None:
+    assert helped["apart"] == [0, "How many."]
+    assert helped["nothing"] == ["Click a field or a heading to read what it means."]
+    assert helped["choiceInForm"] == [0, "Beam statistics."]
+
+
+def test_the_help_is_the_focused_or_clicked_one(helped: dict) -> None:
+    assert helped["focused"] == [["Plain", "optional, default 3", "maintainer", "plain"], "How many."]  # fmt: skip
+    assert helped["bare"][1] == "No description."
+    assert helped["heading"] == [["Devices", "optional", "maintainer", "devices"], "Name to device."]  # fmt: skip
+    assert helped["item"] == [["UC_c", "maintainer", "devices.UC_c"], "One device."]
+    assert helped["itemField"] == [[["Family", "required", "maintainer", "devices.UC_c.family"], "Its family."], "Its ``family``."]  # fmt: skip
+    assert helped["word"] == "Axes"
+    assert helped["choice"] == ["Kind: beam", True, 1, 1]
+
+
+def test_the_help_survives_a_redraw_and_goes_with_its_field(helped: dict) -> None:
+    assert helped["kept"] == "Family"
+    assert helped["dropped"] == helped["afterDetachedClick"] == helped["nothing"]
+
+
+# ---------------------------------------------------------------------------
+# An empty list or map inside an item is one entry of its grid, not a fold.
+
+EMPTY = {
+    "type": "object",
+    "tier": "operator",
+    "properties": {
+        "top": {"type": "array", "items": {"type": "string"}},
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "omit": {
+                        "type": "array",
+                        "minItems": 1,
+                        "tier": "maintainer",
+                        "description": "Left out.",
+                        "items": {"type": "string"},
+                    },  # fmt: skip
+                    "aliases": {
+                        "type": "object",
+                        "description": "Other names.",
+                        "additionalProperties": {"type": "string"},
+                    },  # fmt: skip
+                    "bounds": {
+                        "type": "array",
+                        "x-axes": {"1": ["x"]},
+                        "items": {"type": "number"},
+                    },  # fmt: skip
+                },
+            },
+        },
+    },
+    "x-ndim-from": {"path": ["kind"], "values": {"line": 1}},
+}
+
+_EMPTY = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const S = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const D = { kind: "line", items: [{ name: "a", omit: [] }] };
+let focused = null;
+const make = document.createElement; document.createElement = (t) => { const e = make(t); e.focus = () => { focused = e; }; return e; };
+const pathOf = (e) => { while (e && e.attrs["data-path"] === undefined) e = e.parentNode; return e && e.attrs["data-path"]; };
+const host = el("div"), help = el("div"), form = F.mount(host, { schema: S, value: D, help }), out = {};
+openItems(host);
+const cls = (p) => [at(host, p).tagName, at(host, p).attrs.class, at(host, p).parentNode.attrs.class];
+out.kinds = [cls("items.0.omit"), cls("items.0.aliases"), cls("items.0.bounds")[0], cls("top")[0]];
+const tier = walk(at(host, "items.0.omit"), (n) => n.attrs.class === "tier").map((n) => n.textContent);
+form.setErrors([{ loc: ["items", 0, "omit"], msg: "at least one" }]);
+out.omit = [tier, walk(at(host, "items.0.omit"), (n) => n.attrs.class === "banner").map((n) => n.textContent)];
+const adder = button(at(host, "items.0.omit"), "Add");
+host.children[host.children.length - 1].on.focusin({ target: adder });
+out.help = [help.children.map((c) => c.textContent)[1], !!adder.attrs["aria-describedby"]];
+adder.on.click();
+out.added = [form.value().items[0].omit, cls("items.0.omit")[0], pathOf(focused)];
+const key = walk(at(host, "items.0.aliases"), (n) => n.attrs["aria-label"] === "new key")[0];
+out.keyDescribed = !!key.attrs["aria-describedby"];
+key.value = "b"; button(at(host, "items.0.aliases"), "Add").on.click();
+out.keyed = [form.value().items[0].aliases, cls("items.0.aliases")[0], pathOf(focused)];
+button(at(host, "items.0.aliases.b"), "Remove").on.click();
+out.emptied = cls("items.0.aliases")[1];
+button(at(host, "items"), "Add").on.click(); out.newItem = pathOf(focused);
+const ro = el("div"); F.mount(ro, { schema: S, value: D, readOnly: true }); openItems(ro);
+out.readOnly = at(ro, "items.0.aliases").textContent;
+console.log(JSON.stringify(out));
+"""
+)
+
+
+@pytest.fixture(scope="module")
+def emptied() -> dict:
+    return _node(_EMPTY, json.dumps(EMPTY))
+
+
+def test_an_empty_list_inside_an_item_is_an_entry_of_its_grid(emptied: dict) -> None:
+    entry = ["DIV", "field", "grid tight"]
+    assert emptied["kinds"] == [entry, entry, "DETAILS", "DETAILS"]
+    assert emptied["emptied"] == "field"
+    assert emptied["readOnly"] == "Aliases(none)Other names."
+
+
+def test_an_empty_entry_keeps_its_error_tier_and_help(emptied: dict) -> None:
+    assert emptied["omit"] == [["maintainer"], ["at least one"]]
+    assert emptied["help"] == ["Left out.", True] and emptied["keyDescribed"] is True
+
+
+def test_an_empty_entry_becomes_a_fold_and_what_is_added_takes_the_focus(emptied: dict) -> None:  # fmt: skip
+    assert emptied["added"] == [[""], "DETAILS", "items.0.omit.0"]
+    assert emptied["keyed"] == [{"b": ""}, "DETAILS", "items.0.aliases.b"]
+    assert emptied["newItem"] == "items.1.name"
+
+
+def test_a_field_never_overruns_its_column_in_a_form_grid() -> None:
+    rules = css_rules((static_dir() / "kit.css").read_text())
+    (decls,) = [d for sel, d in rules if sel.strip() == ".kit .grid.tight > .field"]
+    assert any(name == "min-width" and "".join(t.serialize() for t in value).strip() == "0" for name, value in decls)  # fmt: skip
+
+
+# ---------------------------------------------------------------------------
+# Review of #1727: what a disabled control, a closed item and a redraw must not hide or lose.
+
+_KEPT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "kind": {"const": "k", "type": "string", "description": "Fixed."},
+        "name": {"type": "string", "description": "Its name."},
+        "rows": {
+            "type": "array",
+            "description": "The rows.",
+            "items": {
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "a": {"type": "string", "description": "A."},
+                            "j": {"anyOf": [{"type": "array", "items": {"type": "number"}}, {"type": "string"}]},
+                        },
+                    },
+                    {"type": "null"},
+                ]
+            },
+        },
+        "map": {
+            "type": "object",
+            "description": "The map.",
+            "additionalProperties": {
+                "type": "object",
+                "properties": {"b": {"type": "string", "description": "B."}},
+            },
+        },
+        "sub": {
+            "anyOf": [
+                {"type": "object", "properties": {"c": {"type": "string"}}},
+                {"type": "null"},
+            ]
+        },
+        "words": {
+            "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "null"}]
+        },
+    },
+}  # fmt: skip
+_KEPT_DOC = {
+    "kind": "k",
+    "name": "n",
+    "rows": [{"a": "0"}, {"a": "1", "j": [1]}, {"a": "2"}, {"a": "3"}, None],
+    "map": {"k": {"b": "1"}, "l": {"b": "2"}},
+    "sub": None,
+    "words": None,
+}
+
+_KEPT = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const [S, D] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+let focused = null;
+const make = document.createElement; document.createElement = (t) => { const e = make(t); e.focus = () => { focused = e; let top = e; while (top && !top.on.focusin) top = top.parentNode; if (top) top.on.focusin({ target: e }); }; return e; };
+const pathOf = (e) => { while (e && e.attrs["data-path"] === undefined) e = e.parentNode; return e && e.attrs["data-path"]; };
+const fire = (c, text) => { c.value = text; c.textContent = text; c.on.input({ target: c }); };
+// a real click: the button's own handler, then the form's, on the tree the button was in when it was pressed
+const click = (b) => { let top = b; while (top && !top.on.focusin) top = top.parentNode; b.on.click(); if (top) top.on.click({ target: b }); };
+const seen = (p, h) => walk(at(h, p), (n) => n.attrs.class === "hint" && n.attrs.hidden === undefined).map((n) => n.textContent);
+const marked = (h, p) => walk(at(h, p).children[0], (n) => n.attrs.class === "chip" && n.attrs.hidden === undefined).map((n) => n.textContent);
+const toggle = (h, p) => walk(at(h, p), (n) => n.attrs["aria-expanded"] !== undefined)[0];
+const out = {};
+{ const h = el("div"), help = el("div"); F.mount(h, { schema: S, value: D, help, readOnly: true });
+  out.readOnly = [seen("name", h), help.hidden, help.children.length];
+  F.mount(el("div"), { schema: S, value: D, help }); out.editable = help.hidden; }
+{ const h = el("div"), help = el("div"); F.mount(h, { schema: S, value: D, help });
+  out.fixed = [seen("kind", h), seen("name", h)];
+  const key = walk(at(h, "map"), (n) => n.attrs["aria-label"] === "new key")[0]; key.value = "m";
+  click(button(key.parentNode.parentNode, "Add")); out.add = [pathOf(focused), help.children[1].textContent];
+  click(button(at(h, "rows.4"), "Set")); out.set = [toggle(h, "rows.4").attrs["aria-expanded"], pathOf(focused)];
+  click(button(at(h, "sub"), "Set")); out.setSub = pathOf(focused);
+  click(button(at(h, "words"), "Set")); out.setEmpty = [pathOf(focused), focused.textContent]; }
+{ const h = el("div"), form = F.mount(h, { schema: S, value: D }), open = () => toggle(h, "rows.1").on.click();
+  open(); fire(control(at(h, "rows.1.j")), "[[[");
+  out.marked = [marked(h, "rows.1"), marked(h, "rows"), marked(h, "rows.0"), marked(h, "map")];
+  open(); out.closed = [toggle(h, "rows.1").attrs["aria-expanded"], marked(h, "rows.1")];
+  button(at(h, "rows.1"), "Down").on.click();
+  out.down = [form.invalid(), control(at(h, "rows.2.j")).textContent, marked(h, "rows.2")];
+  button(at(h, "rows.2"), "Up").on.click(); button(at(h, "rows.3"), "Up").on.click(); out.other = form.invalid();
+  button(at(h, "rows.0"), "Remove").on.click(); out.before = form.invalid();
+  button(at(h, "map.k"), "Remove").on.click(); button(at(h, "rows"), "Add").on.click(); out.elsewhere = form.invalid();
+  fire(control(at(h, "rows.0.j")), "[4]"); out.fixedText = [form.invalid(), marked(h, "rows.0"), marked(h, "rows")];
+  fire(control(at(h, "rows.0.j")), "[["); button(at(h, "rows.0"), "Remove").on.click(); out.itself = [form.invalid(), marked(h, "rows")]; }
+// a section, and its folded advanced part, say it too
+{ const h = el("div"), T = Object.assign({ "x-sections": [{ title: "All", keys: ["name", "rows"], advanced: { title: "More", keys: ["rows"] } }, { title: "Rest", keys: ["map"] }] }, S);
+  F.mount(h, { schema: T, value: D }); toggle(h, "rows.1").on.click(); fire(control(at(h, "rows.1.j")), "[[");
+  const heads = walk(h, (n) => n.tagName === "SUMMARY" && n.parentNode.attrs["data-path"] === undefined);
+  out.sections = heads.map((n) => walk(n, (c) => c.attrs.class === "chip" && c.attrs.hidden === undefined).length); }
+// a number emptied inside an item, the item then closed: its header says so
+{ const h = el("div"), T = { type: "object", properties: { items: { type: "array", items: { type: "object", properties: { nums: { type: "array", items: { type: "number" } } } } } } };
+  const form = F.mount(h, { schema: T, value: { items: [{ nums: [1, 2] }] } });
+  toggle(h, "items.0").on.click(); fire(control(at(h, "items.0.nums.0")), ""); const atOnce = marked(h, "items.0");
+  toggle(h, "items.0").on.click(); out.emptiedInside = [atOnce, toggle(h, "items.0").attrs["aria-expanded"], marked(h, "items.0"), form.invalid()];
+  fire(control(at(h, "items.0.nums.0")), "3"); out.filledInside = [marked(h, "items.0"), form.value().items[0].nums]; }
+// trees built by a redraw: the root schema's $ref is read once per tree
+{ let reads = 0; const T = Object.assign({}, S); Object.defineProperty(T, "$ref", { enumerable: false, get() { reads += 1; return undefined; } });
+  const h = el("div"), help = el("div"), form = F.mount(h, { schema: T, value: D, help });
+  control(at(h, "name")).focus();  // (the help shown is told again by each draw)
+  reads = 0; F.tree(T, D); const one = reads;
+  reads = 0; form.setErrors([]); const shut = reads;  // (its own tree, to place the errors, and the draw's)
+  openItems(h); reads = 0; form.setErrors([]); out.trees = [shut / one, reads / one]; }
+console.log(JSON.stringify(out));
+"""
+)
+
+
+@pytest.fixture(scope="module")
+def kept() -> dict:
+    return _node(_KEPT, json.dumps([_KEPT_SCHEMA, _KEPT_DOC]))
+
+
+def test_where_no_control_takes_the_focus_the_description_stays_at_the_field(kept: dict) -> None:  # fmt: skip
+    assert kept["readOnly"] == [["Its name."], True, 0] and kept["editable"] is False
+    assert kept["fixed"] == [["Fixed."], []]
+
+
+def test_the_click_that_adds_leaves_the_help_with_the_new_field(kept: dict) -> None:
+    assert kept["add"] == ["map.m.b", "B."]
+
+
+def test_what_is_set_opens_and_takes_the_focus(kept: dict) -> None:
+    assert kept["set"] == ["true", "rows.4.a"] and kept["setSub"] == "sub.c"
+    assert kept["setEmpty"] == ["words", "Add"]
+
+
+def test_a_closed_header_says_a_field_under_it_is_invalid(kept: dict) -> None:
+    assert kept["marked"] == [["invalid"], ["invalid"], [], []]
+    assert kept["closed"] == ["false", ["invalid"]]
+    assert kept["sections"] == [1, 1, 0]
+    assert kept["fixedText"] == [[], [], []] and kept["itself"] == [[], []]
+
+
+def test_an_emptied_entry_in_a_closed_item_shows_on_its_header(kept: dict) -> None:
+    assert kept["emptiedInside"] == [
+        ["invalid"],
+        "false",
+        ["invalid"],
+        ["items.0.nums.0"],
+    ]
+    assert kept["filledInside"] == [[], [3, 2]]
+
+
+def test_unparsed_text_moves_with_its_item(kept: dict) -> None:
+    assert kept["down"] == [["rows.2.j"], "[[[", ["invalid"]]
+    assert kept["other"] == ["rows.1.j"]
+    assert kept["before"] == ["rows.0.j"] == kept["elsewhere"]
+
+
+def test_a_draw_builds_the_tree_once_however_much_is_open(kept: dict) -> None:
+    assert kept["trees"] == [2, 2]
 
 
 # ---------------------------------------------------------------------------

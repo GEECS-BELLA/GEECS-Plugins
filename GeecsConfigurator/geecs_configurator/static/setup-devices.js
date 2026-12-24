@@ -6,7 +6,7 @@
  * the values, units and limits of what it writes; a `check` what can be read, with the words it reads as (a bit is
  * set as 0 or 1, and may read as its state's name). An alias is only ever part of a label.
  *
- * window.GeecsSetupDevices in a page, module.exports under node (tests/test_setup_devices_js.py).
+ * window.GeecsSetupDevices in a page, module.exports under node (tests/test_setup_devices_js.py). `takes` and `refused` are the All devices page's too.
  */
 (function (out) {
   "use strict";
@@ -28,6 +28,7 @@
   function about(d, v, units) { return words([v.alias, v.label !== v.name && v.label, units && valued(d, v.name, "set").units]); }
   // The words a step gives: a choice's, or those a bit reads as (null: not known).
   function states(v, does) { return v.kind === "choice" || does === "set" ? v.options : v.reads; }
+  // What a variable takes in a set, or reads as in a check, in words.
   function takes(v, does) {
     var said = states(v, does);
     if (!said) return "its state's name, or 0 or 1: which it reads as is not known now";
@@ -62,18 +63,23 @@
     }));
   }
 
+  // Why an answer is no list: the scanner's message, or this service's.
+  function refused(r) { var b = r.body || {}; return (b.error && b.error.message) || (typeof b.detail === "string" && b.detail) || "it answered " + r.status; }
+
   // The list, asked once per page (again only after it failed): {list, note}, the list null and the note saying why.
   // `call(method, path)` answers {status, body}.
   var asked = null;
   function read(call, query) {
     function failed(why) { asked = null; return { list: null, note: "The device list did not load (" + why + "): names are typed by hand." }; }
     asked = asked || call("GET", "/api/device-list" + query).then(function (r) {
-      if (r.status !== 200) { var b = r.body || {}; return failed((b.error && b.error.message) || (typeof b.detail === "string" && b.detail) || "it answered " + r.status); }
+      if (r.status !== 200) return failed(refused(r));
       return { list: r.body, note: r.body.complete ? "" : "The device list is incomplete: " + r.body.detail };
     }).catch(function (e) { return failed(String(e.message || e)); });
     return asked;
   }
 
+  out.takes = takes;
+  out.refused = refused;
   out.suggest = suggest;
   out.capturable = capturable;
   out.read = read;

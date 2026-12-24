@@ -19,11 +19,33 @@ hand, and nothing is left uncommitted.
 
 ## Finding a document
 
-The rail lists every kind. **Configs repo** holds the files you edit;
-**package data** (family files) is shown read-only, because it changes by a
-pull request to GEECS-Plugins. Pick a kind to list its documents, then pick
-a document to open its form. The experiment selector at the top switches
-experiments.
+The rail lists every kind by its plain name, in four groups: **Devices** (what
+we have), **Building blocks** (what we can do with them), **Runs** (what
+operators launch) and **Views** (what people see). A kind marked
+**maintainer** is saved as a proposal for review; one marked **read-only**
+(EPICS device types) changes by a pull request to GEECS-Plugins.
+
+Pick a kind and the panel at the top says what it is, when to edit it, what it
+builds on and what uses it, with links to those kinds. Beside the plain name
+is the kind's real one (`panel_devices`), as the files and this documentation
+use it. Below are its files: pick one to open its form. A long list has a
+**Find** box. The experiment selector at the top switches experiments.
+
+**All devices**, the first entry, is a look-up: the devices the
+experiment can use now, whether each runs on EPICS or LabVIEW, its type and
+whether it is connected. Find one by name, type or description, or show only
+one of the two. The button at the end of a row opens the device's variables:
+what each reads as and what it can be set to, in the words a setup's step
+takes. It needs the experiment's scanner, which keeps the list, and it changes
+nothing. A LabVIEW device is listed when it is enabled in the GEECS database;
+after a change there, press **Refresh devices…** on the scanner's page, then
+**Read again** here.
+
+![All devices, found by a word](assets/configurator_04_devices.png)
+
+Devices run from LabVIEW come from the GEECS database, not from here. An
+experiment with no EPICS devices of its own has nothing under **EPICS
+devices** or **EPICS devices for scanning**, and the page says that is normal.
 
 A document that belongs to another facility's services box is shown
 **read-only here**. You can browse it, but it is saved from the box that
@@ -42,6 +64,20 @@ measures that fit the recipe's frames (images or traces), and an ROI is
 one row per axis. The step and measure lists come from the data portal:
 on a box whose configurator has no portal, a banner says so and a step is
 typed by name. The YAML of the recipe as edited is shown beside the form.
+
+Press a field, or the heading of a list or a section, and the **Help** panel
+at the right says what it means, whether it is required, its default and the
+tier its change needs. It stays in view as you scroll and follows the Tab
+key. In a narrow window, and in the editor drawer on other pages, it is a
+strip at the foot.
+
+A long list is one line per entry (a device, a variable, a step): its name
+or number and what is set in it. Press an entry to open it. A list of more
+than three has **Expand all** and **Collapse all**; an entry you add, and one
+with an error, open by themselves, and a closed entry you have edited keeps a
+coloured edge. A list of more than ten also has **Find**, over the names and
+the lines you see: it only hides entries, and one you have edited or that has
+an error always stays in view.
 
 ## Editing and saving
 

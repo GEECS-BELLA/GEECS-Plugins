@@ -146,7 +146,7 @@ const walk = (n, f, out = []) => { if (f(n)) out.push(n); n.children.forEach((c)
 const [L, S] = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const nodes = {}, body = el("body"); body.dataset = { root: "", kind: "setup", id: "s.yaml", experiment: "Bench" };
 const $ = (sel) => nodes[sel] || (nodes[sel] = el("div"));
-global.document = { body, createElement: el, createTextNode: (t) => Object.assign(el("#text"), { _t: t }), getElementById: (i) => (i === "operator" ? $("#operator") : null), querySelector: (s) => (s === ".save-row" ? null : $(s)) };
+global.document = { body, createElement: el, createTextNode: (t) => Object.assign(el("#text"), { _t: t }), getElementById: (i) => (i === "operator" ? $("#operator") : null), querySelector: (s) => (s === ".save-row" || s.includes("[aria-current]") ? null : $(s)) };
 global.location = {};
 global.window = { GeecsOperator: { get: () => "Ada", set() {} } };
 global.GeecsForm = require(process.argv[1]); global.GeecsConfigurator = require(process.argv[2]); global.GeecsSetupDevices = require(process.argv[3]);
@@ -177,6 +177,7 @@ const problem = { loc: ["steps", 0, "value"], msg: "9 is past the limit" }, warn
 require(process.argv[4]);
 (async () => {
   await settle();
+  walk(field("steps.0"), (n) => n.attrs["aria-expanded"] !== undefined)[0].on.click();
   const out = { hint: walk(field("steps.0.value"), (n) => n.attrs.class === "hint")[0].textContent, reads: reads.length, note: $("#devices-note").hidden };
   out.found = await validate(devices({ problems: [problem], warnings: [warning] }));
   out.edited = await validate(devices({}), () => { const c = input("steps.0.value"); c.value = "3"; c.on.input({ target: c }); });
