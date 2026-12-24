@@ -1,0 +1,39 @@
+[tool.poetry]
+name = "geecs-troubleshoot"
+version = "0.1.0"
+description = "Click what is wrong: read-only checks on a device, an IOC or a scanner, posted to the operations logbook"
+authors = ["GEECS-BELLA"]
+readme = "README.md"
+packages = [{ include = "geecs_troubleshoot" }]
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.12"
+fastapi = ">=0.110"
+uvicorn = ">=0.29"
+jinja2 = ">=3.1"
+pydantic = ">=2.7"
+pyyaml = ">=6.0"
+httpx = ">=0.27"
+# The device registry (which IOC serves a device) and the logbook's entry shape.
+geecs-schemas = { path = "../GEECS-Schemas", develop = true }
+geecs-web-theme = { path = "../GeecsWebTheme", develop = true, extras = ["web"] }
+
+[tool.poetry.group.dev.dependencies]
+pytest = ">=8.0"
+pytest-asyncio = ">=0.23"
+# The logbook, DEV-ONLY: the contract test posts to its real app. Never
+# imported by the package (the troubleshoot-edges contract).
+geecs-logbook = { path = "../GeecsLogbook", develop = true }
+# The Control Room, DEV-ONLY: the tests' front page is drawn by its own code.
+geecs-control-room = { path = "../GeecsControlRoom", develop = true }
+
+[tool.poetry.scripts]
+geecs-troubleshoot = "geecs_troubleshoot.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

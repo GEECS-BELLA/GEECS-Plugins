@@ -1,0 +1,26 @@
+{# The form: report.js draws the lists from /api/subjects; the address may name the path. #}
+{% extends "base.html" %}
+{% block body %}
+<main class="shell solo"><div class="pane">
+  <div class="banner" id="old" data-state="stale" role="status" hidden></div>
+  <form class="panel" id="report" data-kind="{{ kind }}" data-name="{{ name }}" data-problem="{{ problem }}">
+    <header><span class="eyebrow">What is wrong?</span></header>
+    <div class="body">
+      <fieldset><legend>What has the problem?</legend><div class="picks" id="kinds"></div></fieldset>
+      <fieldset id="which" hidden>
+        <legend id="which-title"></legend>
+        <div class="field"><input id="find" type="search" autocomplete="off" placeholder="Search by name or type" aria-labelledby="which-title"></div>
+        <div class="picklist" id="names"></div>
+        <div class="dim" id="none" hidden>Nothing matches</div>
+      </fieldset>
+      <fieldset id="what" hidden><legend>What is wrong with it?</legend><div class="picks" id="problems"></div></fieldset>
+      <fieldset id="scans-of" hidden><legend>Which scan?</legend><div class="picklist" id="scans"></div></fieldset>
+      <div class="field who"><label for="who">Your name</label><input id="who" autocomplete="name" maxlength="120"></div>
+      <div class="banner" id="refused" data-state="error" role="alert" hidden></div>
+      <div class="row"><button class="btn primary" id="go" disabled>Check it and post to the logbook</button><span class="dim" id="need"></span></div>
+    </div>
+  </form>
+</div></main>
+<noscript>This page needs scripts.</noscript>
+{% endblock %}
+{% block scripts %}<script src="{{ root }}/static/report.js" defer></script>{% endblock %}

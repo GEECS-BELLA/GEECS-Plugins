@@ -1585,6 +1585,8 @@ def _history_row(item: dict) -> QueueRow:
     scan_ids = result.get("scan_ids") or []
     row.scan_numbers = [n for n in (_int(x) for x in scan_ids) if n is not None]
     row.run_uids = [str(u) for u in (result.get("run_uids") or []) if u]
+    stop = result.get("time_stop")
+    row.finished_at = stop if isinstance(stop, (int, float)) else None
     msg = str(result.get("msg") or "").strip().splitlines()
     row.detail = msg[0] if msg else row.detail
     return row

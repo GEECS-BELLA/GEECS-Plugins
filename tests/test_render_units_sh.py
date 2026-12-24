@@ -41,6 +41,7 @@ TEMPLATES = [
     REPO_ROOT / "GeecsControlRoom/deploy/geecs-control-room.service",
     REPO_ROOT / "GeecsConfigurator/deploy/geecs-configurator.service",
     REPO_ROOT / "GeecsAnalysisWorker/deploy/geecs-analysis-worker.service",
+    REPO_ROOT / "GeecsTroubleshoot/deploy/geecs-troubleshoot.service",
     REPO_ROOT / "GEECS-Interlocks/deploy/geecs-interlocks.service",
 ]
 # The per-experiment instance templates (`<unit>@<Instance>`), beside the above.

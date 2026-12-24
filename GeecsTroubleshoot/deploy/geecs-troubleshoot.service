@@ -1,0 +1,38 @@
+# GeecsTroubleshoot - systemd unit TEMPLATE.
+#
+# Do not copy this file to /etc/systemd/system by hand. Render it from the
+# host's site.env with `deploy/render_units.sh` (or `deploy/bootstrap_host.sh`)
+# - see docs/platform/site_profile.md. @PLACEHOLDER@ holes are filled at render
+# time; the settings (GEECS_EXPERIMENT, GEECS_CONFIGS_ROOT, the
+# GEECS_TROUBLESHOOT_* keys) are read from the environment by the process.
+#
+# Upgrade:
+#   git -C <checkout> pull && poetry install && sudo systemctl restart geecs-troubleshoot
+
+[Unit]
+Description=GeecsTroubleshoot (read-only checks of a reported problem, posted to the logbook)
+After=network-online.target remote-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@SERVICE_USER@
+Environment=HOME=@SERVICE_HOME@
+EnvironmentFile=@SITE_ENV@
+# Its own clone: it must answer while another service is being moved.
+WorkingDirectory=@CHECKOUT_ROOT@/troubleshoot-checkout/GeecsTroubleshoot
+# The cases (cases.db) and the last good pick lists.
+StateDirectory=geecs-troubleshoot
+NoNewPrivileges=yes
+ProtectSystem=full
+# One process, one worker: the duplicate check is per process.
+ExecStart=@POETRY@ run geecs-troubleshoot
+Restart=on-failure
+RestartSec=5
+# 2: a setting is missing or wrong; a restart would not change it.
+RestartPreventExitStatus=2
+TimeoutStopSec=15
+SyslogIdentifier=geecs-troubleshoot
+
+[Install]
+WantedBy=multi-user.target

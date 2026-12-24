@@ -228,6 +228,8 @@ def ioc_status(text: str) -> Answer:
                 since=str,
             )  # fmt: skip
             | {"behind": s["behind"] if s["behind"] is None else s["behind"] is True}
+            # Docker's count since the container was made: for Troubleshoot; an older file has none
+            | {"restarts": n if type(n := s.get("restarts")) is int else None}
             for s in host["services"]
         ]
         for s in services:

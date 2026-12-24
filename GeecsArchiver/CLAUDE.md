@@ -117,7 +117,8 @@ deploy/
   (`GeecsCAGateway/PV_CONTRACT.md` §4).
 - **Scalars only, never in the scan path.** The archiver is history and
   trends; it is never a source of s-file columns (GeecsBluesky's rule) and
-  never read while a scan runs.
+  the scan never reads it. Reading history while a scan runs, to find out
+  what is wrong with a device, is fine (the owner's ruling, 2026-12-23).
 - **One appliance per facility; every site value in `site.env`**
   (`GEECS_ARCHIVER_HOST`, `GEECS_ARCHIVER_DATA_ROOT`, `GEECS_ARCHIVER_JAVA_OPTS`,
   plus the shared `EPICS_CA_*` and `TZ`). Port 17665, the state directory,

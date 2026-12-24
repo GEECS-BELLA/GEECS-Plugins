@@ -50,6 +50,7 @@ box (BELLA's is the IOC status script in its private facility repo).
 | `.state` | `running`, `restarting`, `stopped` (listed, not running), `bench`, `unlisted` (running, not from its host file); any other word is not known, and never well |
 | `.since` | since when, ISO 8601, or null |
 | `.behind` | true when it has changes waiting for a deploy; null when not known |
+| `.restarts` | optional: how often Docker restarted it; not drawn, passed on in `/api/state` for Troubleshoot |
 
 Other fields are ignored.
 

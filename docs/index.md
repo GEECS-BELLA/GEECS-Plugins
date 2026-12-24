@@ -78,7 +78,7 @@ flowchart TB
         AC[GEECS-Analysis<br/>analysis core]
     end
     subgraph surfaces["Operator surfaces"]
-        Apps[Applications<br/>Scanner · Portal · Logbook · Configurator · Interlocks]
+        Apps[Applications<br/>Scanner · Portal · Logbook · Configurator · Interlocks · Troubleshoot]
         Views[Control views<br/>Canopy · GeecsScreens · Control Room]
     end
 
@@ -104,7 +104,7 @@ flowchart TB
 | Data & analysis | GEECS-Data-Utils — finding and reading scan data | [Overview](geecs_data_utils/overview.md) |
 | | GEECS-Analysis — the one analysis core, and its runners: post-scan, live on a device's stream, in the optimizer | [Analysis core](analysis/core.md) |
 | | ScanAnalysis, GeecsAnalysisWorker — post-scan analysis, a scan or a day | [Scan Analysis](scan_analysis/overview.md) |
-| Applications | GEECS-DataPortal, GeecsLogbook, GeecsConfigurator, GEECS-Interlocks | [Data Portal](web_services/data_portal.md) · [Logbook](web_services/logbook.md) · [Configurator](web_services/configurator.md) · [Interlocks](web_services/interlocks.md) |
+| Applications | GEECS-DataPortal, GeecsLogbook, GeecsConfigurator, GEECS-Interlocks, GeecsTroubleshoot | [Data Portal](web_services/data_portal.md) · [Logbook](web_services/logbook.md) · [Configurator](web_services/configurator.md) · [Interlocks](web_services/interlocks.md) · [Troubleshoot](web_services/troubleshoot.md) |
 | Control views | GeecsCanopy, GeecsScreens, GeecsControlRoom | [Control screens](web_services/screens.md) · [Control Room](web_services/control_room.md) · [Authoring](geecs_canopy/authoring.md) |
 | Platform | deployment, GeecsArchiver, the site profile | [Fleet map](platform/fleet_map.md) · [Site profile](platform/site_profile.md) |
 | Agents | GEECS-MCP (maintenance), skills | [MCP server](geecs_mcp/overview.md) · [Skills](skills/overview.md) |

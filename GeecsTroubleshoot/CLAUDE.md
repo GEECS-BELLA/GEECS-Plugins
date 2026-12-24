@@ -1,0 +1,58 @@
+# GeecsTroubleshoot — agent guide
+
+A click-through report, read-only checks, one logbook entry. Keep it that
+small: a subject, a problem, a list of checks.
+
+| Module | Holds |
+|---|---|
+| `settings.py` | The environment's keys and their defaults |
+| `reads.py` | Every read of another service (`Reads`), and the GET-only transport |
+| `checks.py` | The checks, and `run` |
+| `paths.py` | The problems of each kind and the checks they run |
+| `subjects.py` | The pick lists, with their last good copy |
+| `desk.py`, `store.py` | A case's life; the cases on disk |
+| `post.py` | The entry's text and the logbook client, the one write |
+| `doctor.py` | `geecs-troubleshoot check` |
+
+## Rules
+
+- **It reads.** `GetOnly` refuses any method but GET, whatever a check asks:
+  the services it reads take writes with no password. The logbook client is
+  the one exception, and it only creates entries. No check runs a command,
+  opens a PV or touches a device's own port: ask the service that already
+  watches it.
+- **The subject decides the checks; the problem is a hint.** A problem may add
+  a check and never removes one (pinned), so a wrong guess costs nothing.
+- **Three states, and `unknown` is not a fault.** A source that does not
+  answer, or is too old, is `unknown` with the reason. A source the facility
+  has not set raises `NotHere` and its checks are left out. The one exception
+  is a shared service's own health route: no answer there is the finding.
+- **"No fault" needs every device read.** Which device has a fault, is unsure
+  or is off on purpose is the Control Room's judgement (`attention`,
+  `unsure`, `dormant`), never decided again here; with one unread, the answer
+  is `unknown`. A partial list keeps what the last good one had.
+- **Say what the source says.** `iocs.json` knows a container runs, never that
+  its IOC serves; a LabVIEW device's connection is all that is known of it.
+- **One case, one entry.** The case id is in the post, and an entry is looked
+  for before it is created, in the logbook's change feed to its last page (its
+  month listing stops at 2,000), so a retry after a lost answer makes no
+  second one. The same report within `desk.SAME` opens the case there is.
+- **Other services' words are data.** `post.plain` escapes them (no markdown,
+  no `#tag`); the pages set text, never markup.
+- **No free text from the operator** (the owner's ruling, 2026-12-23): the
+  name is the one typed field.
+- **A new facility starts with one key.** Nothing here names a site, a new
+  source is optional with a line in `doctor.py` saying what is lost without
+  it, and a default is the services box's own.
+
+## To add
+
+- A problem: a row in `paths.PROBLEMS`.
+- A check: an async function of a `Context` in `checks.py`, and its name in
+  `STANDARD` or in the problem that adds it. Raise `Unread` for what could not
+  be read.
+- A kind of subject: `models.Kind`, both tables of `paths.py`, its list in
+  `subjects.py`, its page address in `app.py`, its names in `report.js`.
+
+The service runs as the shared service account. It holds no key; before a
+version that does (an AI investigation), it gets an account of its own.
