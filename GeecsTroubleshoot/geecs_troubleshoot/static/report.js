@@ -51,7 +51,8 @@
     if (mine && !shown.includes(mine)) shown.unshift(mine);
     $("names").replaceChildren(...shown.map((r) => {
       const note = r.dormant !== undefined && r.dormant !== null ? "off on purpose" : r.labview ? `${r.type} (LabVIEW)` : r.type.replaceAll("_", " ");
-      return button(r.title || r.name, r === mine, () => choose({ name: r.name, experiment: r.experiment || "", scan: "" }), note);
+      const of = lists.scanner.length > 1 && r.experiment ? `${r.experiment} · ` : "";
+      return button(r.title || r.name, r === mine, () => choose({ name: r.name, experiment: r.experiment || "", scan: "" }), of + note);
     }));
     $("none").hidden = shown.length > 0;
   }

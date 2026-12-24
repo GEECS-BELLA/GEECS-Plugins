@@ -37,7 +37,7 @@
       a.textContent = "Open the logbook post";
       posted.replaceChildren(a);
     } else if (c.entry_id) posted.textContent = "Posted to the operations logbook.";
-    else posted.textContent = c.post_problem ? `Not in the logbook yet: ${c.post_problem}. It is tried again every minute for a day.` : "Posting to the logbook";
+    else posted.textContent = c.post_problem ? `Not in the logbook yet: ${c.post_problem}. ${c.refused ? "It is tried for a day after the report." : "It is tried again every minute."}` : "Posting to the logbook";
     return done ? (c.entry_id ? 0 : c.post_problem ? POSTING_S : CHECKING_S) : CHECKING_S;
   }
 

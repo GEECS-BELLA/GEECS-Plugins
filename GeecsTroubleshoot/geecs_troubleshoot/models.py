@@ -54,5 +54,7 @@ class Case(BaseModel):
     status: Literal["checking", "checked"] = "checking"
     findings: list[Finding] = []
     entry_id: Optional[str] = None
-    #: Why the post is not in the logbook; it is tried again for a day.
+    #: Why the post is not in the logbook; it is tried again.
     post_problem: str = ""
+    #: The logbook answered and would not take it: tried for a day; a silent logbook, until it answers.
+    refused: bool = False

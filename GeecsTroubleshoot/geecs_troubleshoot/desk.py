@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 SAME = dt.timedelta(minutes=30)
 #: How often a post the logbook did not take is tried again.
 RETRY_S = 60.0
-#: How long it is tried: a logbook that refuses an entry for a day will not take it.
+#: How long an entry the logbook refuses is tried; one it did not answer for is tried until it does.
 GIVE_UP = dt.timedelta(days=1)
 
 
@@ -42,7 +42,7 @@ class Desk:
             while True:
                 try:
                     for case in self._store.unfinished():
-                        if self._now() - case.created_at < GIVE_UP:
+                        if not case.refused or self._now() - case.created_at < GIVE_UP:
                             self._begin(case)
                 except Exception:  # the next round tries again
                     logger.exception("the unfinished cases could not be read")
@@ -82,7 +82,7 @@ class Desk:
         exp = next((e for e in self._reads.settings.experiments if e.name == case.experiment), None)  # fmt: skip
         if exp is None:
             gone = f"{case.experiment} is not an experiment here any more"
-            self._store.save(case.model_copy(update={"status": "checked", "post_problem": gone}))  # fmt: skip
+            self._store.save(case.model_copy(update={"status": "checked", "post_problem": gone, "refused": True}))  # fmt: skip
             return
         if case.status == "checking":
             context = checks.Context(case, exp, self._reads, self._now())
@@ -93,10 +93,14 @@ class Desk:
             entry = await self._logbook.post(exp, case, self._reads.settings.browser_url)  # fmt: skip
         except NotPosted as exc:
             logger.warning("case %s not posted: %s", case.id, exc)
-            case = case.model_copy(update={"post_problem": str(exc)})
+            case = case.model_copy(
+                update={"post_problem": str(exc), "refused": exc.refused}
+            )
         except Exception as exc:  # say so on the case's page, whatever it was
             logger.exception("case %s not posted", case.id)
-            case = case.model_copy(update={"post_problem": f"the entry could not be made ({type(exc).__name__})"})  # fmt: skip
+            case = case.model_copy(update={"post_problem": f"the entry could not be made ({type(exc).__name__})", "refused": True})  # fmt: skip
         else:
-            case = case.model_copy(update={"entry_id": entry, "post_problem": ""})
+            case = case.model_copy(
+                update={"entry_id": entry, "post_problem": "", "refused": False}
+            )
         self._store.save(case)

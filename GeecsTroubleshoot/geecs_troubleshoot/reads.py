@@ -30,6 +30,8 @@ T = TypeVar("T")
 READ_TIMEOUT_S = 6.0
 #: Seconds one answer is shared by the lists and the checks, a failure too: a hung service is waited for once.
 TTL_S = 5.0
+#: A Control Room nobody had open says "reading" at first: how often it is asked, and how far apart.
+READING_TRIES, READING_S = 4, 1.5
 
 
 class Unread(Exception):
@@ -56,8 +58,6 @@ class Device:
     #: Why it is off on purpose; ``None``: it is not.
     dormant: Optional[str] = None
     cause: str = ""
-    #: Whether our Control Room serves the device itself, and so its values.
-    here: bool = False
 
 
 @dataclass(frozen=True)
@@ -142,7 +142,18 @@ class Reads:
         if not self.settings.control_room_url:
             raise NotHere("no Control Room is set here")
         url = f"{self.settings.control_room_url}/api/state"
-        return await self._once("front page", lambda: self.json("The Control Room", url))  # fmt: skip
+        ours = {e.id for e in self.settings.experiments}
+
+        async def read() -> Answer:
+            for left in reversed(range(READING_TRIES)):
+                body = await self.json("The Control Room", url)
+                reading = any(e.get("id") in ours and (e.get("devices") or {}).get("state") == "reading" for e in body.get("experiments") or [])  # fmt: skip
+                if not reading or not left:
+                    break
+                await asyncio.sleep(READING_S)
+            return body
+
+        return await self._once("front page", read)
 
     async def _listed(self, exp: Experiment) -> Optional[Answer]:
         """The experiment's devices on the front page; ``None`` when no Control Room lists them."""
@@ -165,7 +176,7 @@ class Reads:
             raise Unread(listed.get("silent") or listed.get("detail") or "the Control Room lists no devices")  # fmt: skip
         bad, unsure = {r["name"] for r in listed["attention"]}, set(listed["unsure"])
         rows = [
-            Device(r["name"], r["word"], r.get("family") or "", r.get("kind") or "", r["name"] in bad, r["name"] in unsure, (r.get("cause") or "") if r["word"] == "dormant" else None, r.get("cause") or "", not (r.get("url") or "").startswith("http"))
+            Device(r["name"], r["word"], r.get("family") or "", r.get("kind") or "", r["name"] in bad, r["name"] in unsure, (r.get("cause") or "") if r["word"] == "dormant" else None, r.get("cause") or "")
             for r in listed["rows"]
         ]  # fmt: skip
         return Roster(rows, listed.get("problem") or "")
@@ -189,13 +200,12 @@ class Reads:
 
     async def device(self, exp: Experiment, name: str) -> Answer:
         """A device's state, heartbeat and roles, as Canopy's device module judges them; its ``row`` alone where our Control Room does not serve it."""
-        listed = await self._listed(exp)
-        if listed is None or listed["state"] == "ok":
+        # another experiment may have a device of the same name: our Control Room must not answer for it
+        if exp.id != self.settings.own_id or await self._listed(exp) is None:
             row = next((r for r in (await self.roster(exp)).rows if r.name == name), None)  # fmt: skip
-            if row is not None and not row.here:
-                return {"row": row, "roles": []}
-        if listed is None:
-            raise Unread("the scanner's device list does not have it")
+            if row is None:
+                raise Unread("the device list does not have it")
+            return {"row": row, "roles": []}
         url = f"{self.settings.control_room_url}/api/devices/{quote(name, safe='')}"
         return await self._once(f"device {name}", lambda: self.json("The device's page", url))  # fmt: skip
 
@@ -237,10 +247,6 @@ class Reads:
             return {name: d.ioc for name, d in found.devices.items()}
 
         return await self._once(f"registry {exp.id}", lambda: asyncio.to_thread(read))
-
-    async def all_ioc_names(self) -> dict[str, dict[str, Optional[str]]]:
-        """Every experiment's registry, by its id."""
-        return {e.id: await self.ioc_names(e) for e in self.settings.experiments}
 
 
 def _ioc_file(path: Path) -> Answer:

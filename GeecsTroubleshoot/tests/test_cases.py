@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import time
 
 import httpx
 import pytest
@@ -256,7 +257,7 @@ def test_no_fault_is_said_only_when_every_device_was_read(facility, serve):
     assert found["devices"][0] == "unknown" and PUMP in found["devices"][1]
 
 
-@pytest.mark.parametrize(("verdict", "says"), [("not answering", "its power, its cable"), ("error", "an error or alarm"), ("stale", "nothing new")])  # fmt: skip
+@pytest.mark.parametrize(("verdict", "says"), [("not answering", "its power, its cable"), ("error", "an error or alarm"), ("stale", "nothing new"), ("unreachable", "its configuration, not the device")])  # fmt: skip
 def test_a_fault_behind_a_running_ioc_is_said_to_be_there(facility, serve, verdict, says):  # fmt: skip
     page = facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
     page["state"] = page["roles"][0]["verdict"] = verdict
@@ -330,6 +331,67 @@ def test_a_second_experiment_is_checked_as_itself(facility, serve):
     assert texts(case)["device_state"] == ("problem", "Its state is unreachable")
     found = texts(finished(client, report(client, "ioc", "host1/lab-motor", "down").json()["id"]))  # fmt: skip
     assert found["devices_served"] == ("problem", f"It serves {CAMERA}. Those with a fault now: {CAMERA}")  # fmt: skip
+
+
+@pytest.mark.parametrize("state", ["ok", "unread"])
+def test_another_experiments_device_never_gets_our_control_rooms_answer(facility, serve, state):  # fmt: skip
+    client = serve(GEECS_TROUBLESHOOT_LOGBOOKS=f"Lab={LOGBOOK},Two={LOGBOOK}", GEECS_TROUBLESHOOT_SCANNERS=None)  # fmt: skip
+    row = {"name": CAMERA, "word": "unreachable", "kit": "failed", "family": "", "kind": None, "cause": "", "alarm": False, "unread": False}  # fmt: skip
+    two = {"id": "two", "devices": {"state": "ok", "silent": "", "problem": "", "rows": [row], "attention": [row], "unsure": []}}  # fmt: skip
+    facility.answers[f"{ROOM}/api/state"]["experiments"].append(two)
+    client.get("/api/subjects")
+    if state == "unread":
+        two["devices"] = {"state": "unread", "detail": "its Control Room did not answer"}  # fmt: skip
+        client = serve(GEECS_TROUBLESHOOT_LOGBOOKS=f"Lab={LOGBOOK},Two={LOGBOOK}", GEECS_TROUBLESHOOT_SCANNERS=None)  # fmt: skip
+    subject = {"kind": "device", "name": CAMERA, "experiment": "two"}
+    sent = client.post("/api/cases", json={"subject": subject, "problem": "error", "reporter": "Ada"})  # fmt: skip
+    found = texts(finished(client, sent.json()["id"]))
+    assert found["device_state"][0] == ("problem" if state == "ok" else "unknown")
+    assert "heartbeat" not in found
+
+
+def test_one_unread_registry_does_not_hide_an_iocs_devices(facility, serve):
+    client = serve(GEECS_TROUBLESHOOT_LOGBOOKS=f"Lab={LOGBOOK},Nowhere={LOGBOOK}")
+    found = texts(finished(client, report(client, "ioc", "host1/lab-cam1", "down").json()["id"]))  # fmt: skip
+    assert found["devices_served"] == ("ok", f"It serves {CAMERA}. Those with a fault: none known")  # fmt: skip
+
+
+def test_restarts_are_said(facility, serve):
+    client = serve()
+    found = texts(finished(client, report(client, "ioc", "host1/lab-motor", "down").json()["id"]))  # fmt: skip
+    assert "restarted by Docker 3 times" in found["container"][1]
+
+
+async def test_a_control_room_still_reading_is_asked_again(facility, monkeypatch):
+    monkeypatch.setattr("geecs_troubleshoot.reads.READING_S", 0.01)
+    whole = facility.answers[f"{ROOM}/api/state"]
+    answers = [{"experiments": [{"id": "lab", "devices": {"state": "reading", "detail": "still waiting"}}]}, whole]  # fmt: skip
+    reads = Reads(facility.settings(), httpx.MockTransport(lambda r: httpx.Response(200, json=answers.pop(0))))  # fmt: skip
+    assert len((await reads.roster(reads.settings.experiments[0])).rows) == 3
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_a_silent_logbook_is_tried_until_it_answers_a_refusal_for_a_day(facility, serve, monkeypatch, refused):  # fmt: skip
+    monkeypatch.setattr(desk, "RETRY_S", 0.03)
+    real, clock, open_ = facility.logbook_transport(), [dt.datetime.now().astimezone()], []  # fmt: skip
+
+    class Door(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request):
+            if open_:
+                return await real.handle_async_request(request)
+            if refused:
+                return httpx.Response(422, request=request)
+            raise httpx.ConnectError("refused", request=request)
+
+    monkeypatch.setattr(facility, "logbook_transport", Door)
+    client = serve(now=lambda: clock[0])
+    id = report(client, "device", CAMERA, "error").json()["id"]
+    assert finished(client, id, posted=False)["refused"] is refused
+    clock[0] += dt.timedelta(days=3)
+    time.sleep(0.1)  # a try already begun ends
+    open_.append(1)
+    time.sleep(0.3)
+    assert bool(client.get(f"/api/cases/{id}").json()["entry_id"]) is not refused
 
 
 def test_no_registry_file_is_no_native_device(facility, serve):

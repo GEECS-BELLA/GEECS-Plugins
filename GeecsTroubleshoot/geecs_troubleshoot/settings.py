@@ -91,7 +91,9 @@ class Settings:
 
     experiments: tuple[Experiment, ...]
     state_dir: Path
+    #: This machine's Control Room, and the id of the one experiment whose devices it serves itself.
     control_room_url: str = ""
+    own_id: str = ""
     configs_root: Path | None = None
     ioc_status_file: Path | None = None
     #: This service as the browser reaches it, for the link in a post; empty: no link.
@@ -120,8 +122,11 @@ class Settings:
             raise SettingsError(f"{_P}PORT is not a port: {port!r}")
         room = get("CONTROL_ROOM_URL") or _control_room_beside(env)
         configs, status = env.get("GEECS_CONFIGS_ROOT", "").strip(), get("IOC_STATUS_FILE")  # fmt: skip
+        experiments = _experiments(env)
+        main = env.get("GEECS_EXPERIMENT", "").strip() or experiments[0].name
         return cls(
-            experiments=_experiments(env),
+            experiments=experiments,
+            own_id=Experiment(main, "").id,
             state_dir=Path(state),
             control_room_url=_url("CONTROL_ROOM_URL", room) if room else "",
             configs_root=Path(configs) if configs else None,

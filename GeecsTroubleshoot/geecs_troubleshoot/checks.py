@@ -22,7 +22,7 @@ from geecs_troubleshoot.settings import Experiment
 
 logger = logging.getLogger(__name__)
 
-#: Longer than the slowest read (the front page's 20 s).
+#: Longer than the slowest read (the front page's few tries).
 CHECK_TIMEOUT_S = 25.0
 #: An IOC status file older than this says what was, not what is (the front page's limit).
 STATUS_OLD_S = 300
@@ -111,12 +111,14 @@ def _behind(words: set[str], beat: Optional[str]) -> list[Finding]:
     if beat != "live":
         state = "problem" if beat in FAULTS else "unknown"
         return [Finding(check="heartbeat", state=state, text=f"Its IOC's heartbeat is {beat}")]  # fmt: skip
-    if {"not answering", "unreachable"} & words:
+    if "not answering" in words:
         where = "but the device does not answer it: likely its power, its cable or the device itself"  # fmt: skip
+    elif "unreachable" in words:
+        where = "but does not serve some of the device's values: likely its configuration, not the device"  # fmt: skip
     elif "error" in words:
         where = "and reports an error or alarm on the device's values"
     elif "stale" in words:
-        where = "but gets nothing new: no light or trigger, or the device stopped sending"  # fmt: skip
+        where = "but gets nothing new: no light or trigger, a camera that is not acquiring, or the device stopped sending"  # fmt: skip
     else:
         return [Finding(check="heartbeat", state="ok", text="Its IOC is running (its heartbeat is current)")]  # fmt: skip
     return [Finding(check="heartbeat", state="problem", text=f"Its IOC is running, {where}")]  # fmt: skip
@@ -183,7 +185,8 @@ def _neighbours(host: Answer, own: str, checked: dt.datetime) -> Finding:
     elif down:
         text = f"Also not running on this host: {named(down)}"
     else:
-        text = "Everything else on this host is running"
+        asleep = any(s["state"] == "dormant" for s in others)
+        text = "Everything else on this host is running" + (", but for devices that are off on purpose" if asleep else "")  # fmt: skip
     return Finding(check="same_host", state="problem" if down else "ok", text=text, as_of=checked)  # fmt: skip
 
 
@@ -269,14 +272,24 @@ async def ioc_devices(ctx: Context) -> list[Finding]:
     where, _, own = ctx.case.subject.name.partition("/")
     if where == SHARED:
         return []
-    found = []
+    found, unread = [], []
     for exp in ctx.reads.settings.experiments:
-        registry = await ctx.reads.ioc_names(exp)
-        if names := {n for n, ioc in registry.items() if (ioc or slug(n)) == own}:
+        try:
+            registry = await ctx.reads.ioc_names(exp)
+            names = {n for n, ioc in registry.items() if (ioc or slug(n)) == own}
+            if not names:
+                continue
             roster = await ctx.reads.roster(exp)
-            rows = [r for r in roster.rows if r.name in names]
-            missing = sorted(names - {r.name for r in rows})
-            found.append(_faults("devices_served", rows, f"{named(missing)} not listed" if missing else "", f"It serves {named(sorted(names))}. Those"))  # fmt: skip
+        except NotHere:
+            raise
+        except Unread as exc:
+            unread.append(str(exc))
+            continue
+        rows = [r for r in roster.rows if r.name in names]
+        missing = sorted(names - {r.name for r in rows})
+        found.append(_faults("devices_served", rows, f"{named(missing)} not listed" if missing else "", f"It serves {named(sorted(names))}. Those"))  # fmt: skip
+    if not found and unread:
+        raise Unread("; ".join(unread))
     return found or [Finding(check="devices_served", state="ok", text="The device registry lists no device on it")]  # fmt: skip
 
 
@@ -352,6 +365,9 @@ async def scanner_progress(ctx: Context) -> list[Finding]:
     shots = f"{p.get('shots_done') or 0} of {p.get('planned_total') or 'an unknown number of'} shots"  # fmt: skip
     if state not in ("running", "paused"):
         ended = p.get("exit_status") or state
+        if p.get("updated_at"):
+            last = dt.datetime.fromtimestamp(p["updated_at"], dt.timezone.utc)
+            ended += f", {ago(last, ctx.now)} ago"
         return [Finding(check="progress", state="ok" if state == "done" else "problem", text=f"The last scan, {number}, ended after {shots}: {ended}")]  # fmt: skip
     if state == "paused":
         why = f": {p['paused_reason']}" if p.get("paused_reason") else ""

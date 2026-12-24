@@ -37,7 +37,8 @@ found** means these checks found none, not that nothing is wrong.
 The post is in the operations logbook with the tag `#troubleshoot` and the
 name of what you picked, so earlier cases of the same device are one tag
 away. Edit it to fill in **What fixed it**: that line is what helps the next
-person. If the logbook is down, the case waits and is posted when it returns.
+person. If the logbook is down, the case waits and is posted when it returns; the
+case's page says so.
 
 Reporting the same problem again within half an hour opens the case that is
 already there.

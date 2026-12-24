@@ -19,7 +19,11 @@ _MARKS = re.compile(r"([\\`*_\[\]<>|~])")
 
 
 class NotPosted(Exception):
-    """The logbook did not take the entry; the text says why."""
+    """The logbook did not take the entry; the text says why, ``refused`` that it answered with a refusal."""
+
+    def __init__(self, why: str, refused: bool = False) -> None:
+        super().__init__(why)
+        self.refused = refused
 
 
 def plain(text: str) -> str:
@@ -75,7 +79,10 @@ class Logbook:
             response.raise_for_status()
             return response.json()
         except httpx.HTTPStatusError as exc:
-            raise NotPosted(f"the logbook answered {exc.response.status_code}") from exc
+            status = exc.response.status_code
+            raise NotPosted(
+                f"the logbook answered {status}", 400 <= status < 500
+            ) from exc
         except httpx.HTTPError as exc:
             raise NotPosted(f"the logbook did not answer ({type(exc).__name__})") from exc  # fmt: skip
         except ValueError as exc:
