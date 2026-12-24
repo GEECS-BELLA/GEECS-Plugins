@@ -337,6 +337,16 @@ def test_a_second_experiment_is_checked_as_itself(facility, serve):
     assert found["devices_served"] == ("problem", f"It serves {CAMERA}. Those with a fault now: {CAMERA}")  # fmt: skip
 
 
+def test_an_iocs_faulty_device_tells_its_own_state(facility, serve):
+    device = facility.devices["rows"][CAMERA]
+    facility.devices["rows"][CAMERA] = device | {"word": "error"}
+    facility.answers[f"{ROOM}/api/devices/{CAMERA}"]["state"] = "error"
+    facility.front()
+    client = serve()
+    case = finished(client, report(client, "ioc", "host1/lab-cam1", "down").json()["id"])  # fmt: skip
+    assert texts(case)["device_state"] == ("problem", f"{CAMERA}: Its state is error")
+
+
 @pytest.mark.parametrize("last, fault, judged, says", [
     ("dark: 5 counts", 0, "ok", "The last it said of an error, which may have passed: last error: dark: 5 counts"),
     ('+0,"No error"', 0, "ok", "It reports no error or fault of its own"),

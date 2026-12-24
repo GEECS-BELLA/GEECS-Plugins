@@ -49,7 +49,7 @@ small: a subject, a problem, a list of checks.
 - **Other services' words are data.** `post.plain` escapes them (no markdown,
   no `#tag`); the pages set text, never markup.
 - **The model reads and has no tools.** `ask` sends one case and gets one
-  answer that must cite findings; what to do comes from the fixed `STEPS`, none
+  answer that must cite findings; each thing to try is of a kind in the fixed `STEPS`, none
   of which acts on anything. The person's cause is on file before the model is
   asked, and answers are judged without their models' names (`trial.py` says
   what else keeps it fair).

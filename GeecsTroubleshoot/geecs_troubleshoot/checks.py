@@ -20,7 +20,7 @@ from typing import Optional
 
 from geecs_schemas import load_families
 
-from geecs_troubleshoot.models import Case, Finding
+from geecs_troubleshoot.models import Case, Finding, Subject
 from geecs_troubleshoot.reads import Answer, Device, NotHere, Reads, Unread
 from geecs_troubleshoot.settings import Experiment
 
@@ -58,6 +58,8 @@ LINE_TIME = re.compile(r"^\d{4}[-/]\d\d[-/]\d\d[ T][\d:.,]+Z?\s+")
 USUAL_IN = 3
 #: Kinds of line quoted in one finding.
 QUOTED = 3
+#: The faulty devices of one IOC whose own state is told.
+FAULTY = 3
 #: How long an IOC may take to start.
 STARTING = dt.timedelta(minutes=2)
 #: How long after a container was replaced the log of the one before is told.
@@ -511,6 +513,26 @@ async def ioc_devices(ctx: Context) -> list[Finding]:
     if not found and unread:
         raise Unread("; ".join(unread))
     return found or [Finding(check="devices_served", state="ok", text="The device registry lists no device on it")]  # fmt: skip
+
+
+async def ioc_faults(ctx: Context) -> list[Finding]:
+    """What the faulty devices of the IOC report, as a report on the device itself would say it."""
+    where, _, own = ctx.case.subject.name.partition("/")
+    if where == SHARED:
+        return []
+    found = []
+    for exp in ctx.reads.settings.experiments:
+        try:
+            registry = await ctx.reads.ioc_names(exp)
+            rows = (await ctx.reads.roster(exp)).rows
+        except Unread:  # ``ioc_devices`` says so
+            continue
+        for row in [r for r in rows if r.bad and r.name in registry and (registry[r.name] or slug(r.name)) == own][:FAULTY]:  # fmt: skip
+            subject = Subject(kind="device", name=row.name, experiment=exp.id)
+            one = Context(ctx.case.model_copy(update={"subject": subject}), exp, ctx.reads, ctx.now)  # fmt: skip
+            said = await run(one, (device_state, device_message))
+            found += [f.model_copy(update={"text": f"{row.name}: {f.text}"}) for f in said]  # fmt: skip
+    return found
 
 
 async def judge_health(reads: Reads, title: str, url: str) -> Finding:
