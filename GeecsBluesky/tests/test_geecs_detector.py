@@ -210,7 +210,7 @@ def test_native_saving_never_creates_the_scan_folder(
 
 
 def test_drain_offset_is_configuration(RE: RunEngine) -> None:
-    """The calibrated drain offset rides in read_configuration."""
+    """The drain offset rides in read_configuration."""
     cam = _camera(RE)
     _run(RE, lambda: cam.drain_offset.set(0.066))
     config = _run(RE, lambda: cam.read_configuration())

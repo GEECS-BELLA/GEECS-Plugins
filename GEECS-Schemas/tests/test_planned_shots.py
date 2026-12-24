@@ -44,7 +44,7 @@ def _request(**overrides) -> ScanRequest:
     base = dict(
         mode="noscan",
         shots_per_step=5,
-        acquisition="free_run",
+        acquisition="strict",
         save_sets=["Set"],
     )
     base.update(overrides)

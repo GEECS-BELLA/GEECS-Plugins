@@ -73,7 +73,7 @@ axes:
   #   positions: {values: [1.5, 2.0, 2.5]}
 capture:
   shots_per_step: 10
-  acquisition: free_run
+  acquisition: strict
   save_sets: [undulator_baseline, aux_diagnostics]  # unioned; a bare string also works
   trigger_profile: htu_shot_control
 description: "jet z scan with probe"
@@ -196,28 +196,6 @@ derived_channels:
     egu: Torr
     precision: 6
     description: "Convectron pressure from U_VacuumGauge analog input 0"
-""",
-    "shot_offsets": """\
-schema_version: 1
-# Written by the measure_shot_offsets calibration plan, not by hand.
-reference: uc_amp3_ir_input   # stamped first; its own offset is 0.0 by definition
-devices:
-  uc_amp3_ir_input:
-    offset_s: 0.0             # seconds after the reference that this device stamps
-    scatter_s: 0.004          # peak-to-peak over the shots (host clock dither)
-    shots: 10                 # complete shots that contributed to the mean
-    geecs_device: UC_Amp3_IR_input
-  uc_amp4_ir_input:
-    offset_s: 0.036
-    scatter_s: 0.009
-    shots: 10
-    geecs_device: UC_Amp4_IR_input
-measured_at: "2026-09-13T18:22:04-07:00"
-trigger_profile: HTU-LaserOFF
-description: "after the Amp4 server rebuild"
-# Only DIFFERENCES matter: the join subtracts each device's offset from its
-# stamp before matching frames to rows, so adding a constant to every entry
-# changes nothing. A device absent here keeps 0.0.
 """,
     "native_devices": """\
 schema_version: 1

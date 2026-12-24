@@ -8,8 +8,8 @@ inside the shared analysis tree (``scan_analysis_configs/<kind folder>/<name>/``
 where the tree keeps one folder per facility). Everything else belongs to
 another box, or to nobody (the maintainer's pull requests):
 
-- **writes**: a save, a proposal (the maintainer tier's branch) and an inbox
-  publish are made only at an owned path; anything else is refused before a
+- **writes**: a save and a proposal (the maintainer tier's branch) are
+  made only at an owned path; anything else is refused before a
   worktree is staged (the save's 403), and the repository refuses it again
   at the commit;
 - **the gate** judges only the owned documents a commit changes: another

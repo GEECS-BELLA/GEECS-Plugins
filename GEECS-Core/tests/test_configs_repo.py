@@ -81,25 +81,6 @@ def test_an_empty_folder_is_the_experiment_folders_root(tmp_path):
     assert found == target
 
 
-def test_the_write_root_defaults_to_the_read_root(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.delenv("GEECS_SCANNER_CONFIG_DIR", raising=False)
-    monkeypatch.setenv("GEECS_PLUGINS_CONFIGS", str(tmp_path / "read"))
-    monkeypatch.delenv("GEECS_CONFIGS_WRITE_ROOT", raising=False)
-    assert (
-        configs_repo.scanner_configs_write_base() == configs_repo.scanner_configs_base()
-    )
-    monkeypatch.setenv("GEECS_CONFIGS_WRITE_ROOT", str(tmp_path / "inbox"))
-    assert (
-        configs_repo.scanner_configs_write_base()
-        == (tmp_path / "inbox" / "scanner_configs" / "experiments").resolve()
-    )
-    # the read root never moves with it
-    assert (
-        configs_repo.scanner_configs_base()
-        == (tmp_path / "read" / "scanner_configs" / "experiments").resolve()
-    )
-
-
 def _worktree(tmp_path: Path) -> tuple[Path, Path]:
     """A checkout laid out as a worktree: ``.git`` is a file naming its own git dir."""
     gitdir = tmp_path / "bare" / "worktrees" / "live"

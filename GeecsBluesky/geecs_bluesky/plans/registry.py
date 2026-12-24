@@ -21,7 +21,6 @@ import bluesky.plans as bp
 import bluesky.preprocessors as bpp
 from bluesky.protocols import Readable, Triggerable
 from bluesky.utils import Msg
-from geecs_schemas.trigger_profile import TriggerState
 
 from geecs_bluesky.devices.background import BackgroundSnapshot
 from geecs_bluesky.devices.ca._view import owner_of
@@ -48,10 +47,6 @@ from geecs_bluesky.plan_names import (
     acquisition_refusal,
 )
 from geecs_bluesky.plans.apply_setup import SettableFactory, apply_setup_plan
-from geecs_bluesky.plans.calibration import (
-    check_shot_sync_plan,
-    measure_shot_offsets_plan,
-)
 from geecs_bluesky.plans.scan_mode import (
     EnterScanMode,
     entered_device_names,
@@ -1031,11 +1026,7 @@ def strict_plan(  # noqa: C901, PLR0915
             # A failure outside the stock plan's run_wrapper (the bracket's own
             # move) is named here; one inside it is named by the hook, before
             # run_wrapper writes the stop document.
-            return (
-                yield from name_failed_status(
-                    run_bracket(body, shot_control, TriggerState.ARMED)
-                )
-            )
+            return (yield from name_failed_status(run_bracket(body, shot_control)))
 
         return (yield from gated(gate, armed()))
 
@@ -1276,8 +1267,7 @@ def bind_plans(
     verbs drive it under a profile with ``use_scan_mode`` and
     ``release_scan_mode`` ends it on demand; ``None`` (a hermetic worker)
     refuses both.  A trigger profile's ``shot_gate`` is held for before
-    every SINGLESHOT by every plan that fires one — the scan verbs and
-    ``measure_shot_offsets``.
+    every SINGLESHOT by every plan that fires one (the scan verbs).
     """
     bound: dict[str, Callable[..., Any]] = {}
     for name in GEECS_PLAN_NAMES:
@@ -1300,10 +1290,6 @@ def bind_plans(
             )
         elif name == "apply_setup":
             bound[name] = apply_setup_plan(resolver, settables)
-        elif name == "measure_shot_offsets":
-            bound[name] = measure_shot_offsets_plan(profiles, resolver)
-        elif name == "check_shot_sync":
-            bound[name] = check_shot_sync_plan(profiles)
         elif name == "release_scan_mode":
             bound[name] = release_scan_mode_plan(scan_mode)
         else:

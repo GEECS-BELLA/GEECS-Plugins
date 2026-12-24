@@ -243,7 +243,7 @@ def test_the_required_devices_ride_as_required() -> None:
 
 
 def test_a_condition_is_never_required_once_the_tree_says_so() -> None:
-    """A stampless device (its default ``required``) beside a non-essential camera."""
+    """A stampless device (its default ``required``) beside an optional camera."""
     preset = _preset(
         devices=[
             {"device": "UC_Cam"},
@@ -274,8 +274,8 @@ def test_all_required_preset_carries_no_required_keyword() -> None:
     assert "required" not in item.kwargs and "acquisition" not in item.kwargs
 
 
-def test_non_essential_scalars_only_streams_its_view() -> None:
-    """2026-09-26: a non-essential with save_images off is its ``.scalars`` view.
+def test_optional_scalars_only_streams_its_view() -> None:
+    """2026-09-26: an optional device with save_images off is its ``.scalars`` view.
 
     It streams its scalars by stamp (no files) — the refusal this replaces
     said a scalars-only device "cannot fly".

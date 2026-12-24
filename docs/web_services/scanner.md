@@ -65,7 +65,7 @@ order the page does:
    verdicts: `run_word` and `run_kit` (what the manager is doing, and its
    kit state); `start_queue_blocker`, the sentence `POST /api/queue/start`
    would refuse with right now; and `idle_blocker`, one shared sentence
-   for the idle-only items (a move, a calibration, Set to best),
+   for the idle-only items (a move, Set to best),
    each of which names itself in its own refusal. Either is `null` when
    the verb would go through. Start queue and the idle-only controls take
    their enablement from these two fields.
@@ -269,9 +269,6 @@ opens this page.
 - **Setups ↗** — a link in the rail to the Control Room's setups page,
   where setups (named device states) are applied. The scanner applies none
   itself.
-- **Calibration** — the stored per-device shot offsets, with **Check** and
-  **Measure** verbs over the devices in the New scan table and the chosen
-  trigger profile. Idle only.
 
 ## Running a scan
 
@@ -312,8 +309,8 @@ opens this page.
    not a dry run (the dry run is the API's `POST /api/preflight`).
 
    The worker reads its trigger profiles, the scan-variable catalogue, the
-   default trigger profile, the native-device registry, the panel
-   devices (`panel_devices.yaml`) and the shot offsets only when its environment opens. When the scan's own profile or one of
+   default trigger profile, the native-device registry and the panel
+   devices (`panel_devices.yaml`) only when its environment opens. When the scan's own profile or one of
    those shared files was saved after that, Start **reopens the worker
    environment first** (about half a minute; the `manager` chip reads
    reopening) and then queues, provided nothing runs or waits; the note
@@ -335,7 +332,7 @@ preset submitted from a notebook through `geecs_bluesky.qs_client` — or
 through the page's own JSON API, `POST /api/submit` — behaves exactly as
 one submitted from the form.
 
-![The queue, and the Devices · move and Calibration panels below it; the rail's Setups link opens the Control Room](assets/scanner_03_queue_and_tools.png)
+![The queue, and the Devices · move panel below it; the rail's Setups link opens the Control Room](assets/scanner_03_queue_and_tools.png)
 
 ## Where the data lands
 
@@ -390,8 +387,8 @@ The column contract is [`GeecsBluesky/EVENT_SCHEMA.md`](https://github.com/GEECS
   nothing. The `gate_hold_s` column records each shot's wait.
 - **`doc stream` chip down while a scan runs** — the page still shows the
   queue's state, but no shot-by-shot progress. Scans are unaffected.
-- **Move and Calibration are held** — the move chip reads
-  `a plan is running` or `items wait in the queue`; they open again when
+- **Move is held** — its chip reads
+  `a plan is running` or `items wait in the queue`; it opens again when
   the queue is idle.
 - **The scan folder is missing data** — start at the scan's `scan.log`
   (the **Current** tail, or the file in the scan folder) and the repository's

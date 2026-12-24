@@ -59,7 +59,7 @@ def box(origin: Path, other: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPat
     """This box (Bench + Ns) over an origin that also holds Other; every read fetches."""
     monkeypatch.setattr("geecs_configurator.app.FRESH_S", -1.0)
     _seed_other(other)
-    env = {**OWNED, "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_RECONCILE_SECONDS": "0", "GEECS_CONFIGURATOR_FETCH_SECONDS": "0"}  # fmt: skip
+    env = {**OWNED, "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_FETCH_SECONDS": "0"}  # fmt: skip
     recorder = Recorder()
     with TestClient(create_app(Settings.from_env(env), applier=recorder)) as c:
         c.app.state.recorder = recorder
@@ -124,7 +124,7 @@ def test_the_naming_rule_keeps_letters_digits_and_three_marks() -> None:
 
 def test_owned_by_name() -> None:
     own = Ownership(("Bench",), ("Ns",))
-    yes = [f"{EXP}/Bench/setups/a.yaml", f"{EXP}/Bench/shot_offsets.yaml", "scan_analysis_configs/analyzers/Ns/x/r.yaml", "scan_analysis_configs/groups/Ns/g.yaml"]  # fmt: skip
+    yes = [f"{EXP}/Bench/setups/a.yaml", "scan_analysis_configs/analyzers/Ns/x/r.yaml", "scan_analysis_configs/groups/Ns/g.yaml"]  # fmt: skip
     no = [
         f"{EXP}/Bench", f"{EXP}/Benchmark/a.yaml", f"{EXP}/Other/a.yaml", f"{EXP}/Bench/../Other/a.yaml",
         f"{EXP}/Bench//a.yaml", f"./{EXP}/Bench/a.yaml", f"/{EXP}/Bench/a.yaml", "scan_analysis_configs/groups/base.yaml",
@@ -202,7 +202,7 @@ def test_reads_list_every_experiment_and_mark_another_facilitys_read_only(box: T
 
 
 def test_healthz_names_an_owned_experiment_with_no_folder(origin: Path, tmp_path: Path) -> None:  # fmt: skip
-    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench,bench", "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_RECONCILE_SECONDS": "0", "GEECS_CONFIGURATOR_FETCH_SECONDS": "0"}  # fmt: skip
+    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench,bench", "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_FETCH_SECONDS": "0"}  # fmt: skip
     with TestClient(create_app(Settings.from_env(env))) as c:
         assert c.get("/healthz").json()["owns"] == "experiments Bench, bench (no folder in the configs repo: bench)"  # fmt: skip
 
@@ -213,7 +213,7 @@ def test_the_repository_refuses_a_commit_it_may_not_write(origin: Path, tmp_path
     repo.ensure()
     head = repo.remote_head()
     with pytest.raises(NotWritable, match="not this service's"):
-        repo.commit_file(f"{THEIRS}/x.yaml", b"name: x\n", author=me, message="m", base=head)  # fmt: skip
+        repo.commit_file(f"{THEIRS}/x.yaml", b"name: x\n", author=me, message="m", base=head, on_moved=lambda *_: None)  # fmt: skip
     with pytest.raises(NotWritable, match="not this service's"):
         repo.push_branch(f"{THEIRS}/x.yaml", b"name: x\n", author=me, message="m", base=head, branch="b")  # fmt: skip
     assert repo.remote_head() == head and list(repo.staging_dir.iterdir()) == []
@@ -230,7 +230,7 @@ def test_the_repository_never_writes_through_a_link(origin: Path, other: Path, t
     repo.ensure()
     head = repo.remote_head()
     with pytest.raises(NotWritable, match="symbolic link"):
-        repo.commit_file(f"{EXP}/Bench/alias/low_power.yaml", b"name: x\n", author=me, message="m", base=head)  # fmt: skip
+        repo.commit_file(f"{EXP}/Bench/alias/low_power.yaml", b"name: x\n", author=me, message="m", base=head, on_moved=lambda *_: None)  # fmt: skip
     assert repo.remote_head() == head
 
 
@@ -319,7 +319,7 @@ def test_the_share_follows_main_when_only_other_facilities_moved_it(origin: Path
     _seed_other(other)
     share = tmp_path / "share"
     git("clone", "--quiet", str(origin), str(share), cwd=tmp_path)
-    env = {**OWNED, "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_RECONCILE_SECONDS": "0", "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_SHARE_CLONE": str(share)}  # fmt: skip
+    env = {**OWNED, "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_SHARE_CLONE": str(share)}  # fmt: skip
     with TestClient(create_app(Settings.from_env(env))) as c:
         cp = _cp(c)
         assert not cp.unverified  # started at the share's commit
@@ -328,20 +328,6 @@ def test_the_share_follows_main_when_only_other_facilities_moved_it(origin: Path
         cp.wait_share()
         assert git("rev-parse", "HEAD", cwd=share) == theirs == cp.repo.live_head()
         assert c.get("/healthz").json()["share"] == "current"
-
-
-# ------------------------------------------------------------------ the inbox
-
-
-def test_the_inbox_publishes_only_the_owned_experiments(box: TestClient, origin: Path) -> None:  # fmt: skip
-    cp = _cp(box)
-    assert (cp.repo.inbox / f"{EXP}/Bench").is_dir() and not (cp.repo.inbox / f"{EXP}/Other").exists()  # fmt: skip
-    foreign = cp.repo.inbox / f"{EXP}/Other/shot_offsets.yaml"
-    foreign.parent.mkdir(parents=True)
-    foreign.write_text("offsets: {}\n")
-    head = git("rev-parse", "main", cwd=origin)
-    assert cp.reconcile() == [] and git("rev-parse", "main", cwd=origin) == head
-    assert foreign.exists()  # left alone, never published from this box
 
 
 def test_settle_never_sees_another_facilitys_row(box: TestClient, other: Path) -> None:  # fmt: skip
@@ -362,7 +348,7 @@ def test_a_foreign_save_is_refused_before_the_dry_run(origin: Path, other: Path,
         ran.append(list(argv))  # type: ignore[call-overload]
         return 0, "plan: 1 to archive"
 
-    env = {**OWNED, "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_RECONCILE_SECONDS": "0", "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_APPLY_SECONDS": "0", "GEECS_CONFIGURATOR_ARCHIVER_COMMAND": "geecs-archiver"}  # fmt: skip
+    env = {**OWNED, "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_APPLY_SECONDS": "0", "GEECS_CONFIGURATOR_ARCHIVER_COMMAND": "geecs-archiver"}  # fmt: skip
     with TestClient(create_app(Settings.from_env(env), archiver_run=run)) as c:
         r = _put(c, "archive_policy", "archive_policy.yaml", OQ, {"include_setpoints": False})  # fmt: skip
         assert (
@@ -411,7 +397,7 @@ def test_a_folder_link_carries_its_targets_changes_to_the_gate_and_the_log(box: 
 def test_an_owned_experiment_that_is_a_link_is_judged_through_it(origin: Path, other: Path, tmp_path: Path) -> None:  # fmt: skip
     _seed_other(other)
     _link(other, "Other", f"{EXP}/Mine", "Mine is Other")
-    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Mine", "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_RECONCILE_SECONDS": "0", "GEECS_CONFIGURATOR_FETCH_SECONDS": "0"}  # fmt: skip
+    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Mine", "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_FETCH_SECONDS": "0"}  # fmt: skip
     with TestClient(create_app(Settings.from_env(env))) as c:
         cp = _cp(c)
         cp.unverified_marker.unlink()

@@ -65,7 +65,6 @@ CONSUMERS: dict[str, list[Consumer]] = {
         _CONTROL_ROOM_VIA_CANOPY,
         _c("scanner (the settables list, readback PVs)", _PER_REQUEST),
     ],
-    "shot_offsets": [_c("worker", "at environment open", REOPEN)],
     "preset": [_c("scanner", "per submit")],
     "optimizer_config": [_c("worker", _PER_REQUEST)],
     "experiment_defaults": [
@@ -242,13 +241,6 @@ GUIDE: dict[str, Guide] = {
         "What the archiver records beyond its normal set, what it leaves out, and how often it samples.",
         "history is missing for a value, or something is recorded too often.",
         (LABVIEW, "panel_devices", "native_devices", "derived_channels"),
-    ),
-    "shot_offsets": Guide(
-        "Devices",
-        "Shot timing offsets",
-        "How long after the first device each device stamps the same shot, so its data is matched to the right one. Written by a measurement.",
-        "a measured value is wrong. Otherwise measure again rather than edit.",
-        (LABVIEW, "native_devices"),
     ),
     "scan_variables": Guide(
         "Building blocks",

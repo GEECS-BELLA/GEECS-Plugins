@@ -6,8 +6,7 @@ module turns a verb into what the service does about it:
 - **nothing to do** (the reader reads per request): nothing;
 - **the worker's environment reopen** (:data:`kinds.REOPEN`: trigger
   profiles, the scan-variable catalogue, the native-device registry, the
-  panel devices, the shot offsets): the scanner's
-  ``POST /api/environment/reopen``, which
+  panel devices): the scanner's ``POST /api/environment/reopen``, which
   closes and reopens the environment only while nothing runs and nothing
   waits, under its own lock. Refused (busy), the row stays **queued** and
   is tried again; a reopen the scanner could not finish stays queued too

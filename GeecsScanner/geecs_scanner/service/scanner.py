@@ -18,7 +18,7 @@ deliberately not here):
   the operator has not acknowledged is ``policy_refusal`` carrying
   ``needs_acknowledgement``, and each acknowledged check is stamped
   ``continued`` into the ``SubmissionRecord`` that rides with the run.
-- **Idle-only items** (a manual move, an action, a calibration) refuse
+- **Idle-only items** (a manual move, Set to best) refuse
   while a plan runs **or anything waits**: the queue is started, so an
   item added behind a running or waiting scan would run by itself the
   moment that scan ends.  The check and the add happen under the one lock.
@@ -50,9 +50,6 @@ from geecs_schemas import PreflightCheckResult, PreflightOutcome
 from geecs_scanner.service.errors import ScannerError
 from geecs_scanner.service.trajectory import TrajectoryOut
 from geecs_scanner.service.models import (
-    CalibrationDeviceOut,
-    CalibrationIn,
-    CalibrationOut,
     ConfigListOut,
     ConsoleLine,
     HealthOut,
@@ -999,77 +996,6 @@ class ScannerService:
             unread=sum(1 for r in rows if not r.ok),
         )
 
-    def calibration(self) -> CalibrationOut:
-        """The stored shot offsets (``shot_offsets.yaml``), summarized for the panel."""
-        path = str(getattr(self.resolver, "shot_offsets_path", "") or "")
-        try:
-            stored = self.resolver.resolve_shot_offsets()
-        except Exception as exc:  # noqa: BLE001 — an unreadable file is an honest answer
-            return CalibrationOut(stored=False, path=path, detail=str(exc))
-        if stored is None:
-            return CalibrationOut(
-                stored=False, path=path, detail="no shot offsets measured yet"
-            )
-        devices = [
-            CalibrationDeviceOut(
-                name=n,
-                offset_s=d.offset_s,
-                scatter_s=getattr(d, "scatter_s", None),
-                shots=getattr(d, "shots", None),
-                geecs_device=getattr(d, "geecs_device", None) or None,
-            )
-            for n, d in sorted(stored.devices.items())
-        ]
-        worst = max(devices, key=lambda d: abs(d.offset_s), default=None)
-        return CalibrationOut(
-            stored=True,
-            path=path,
-            reference=stored.reference,
-            measured_at=stored.measured_at,
-            trigger_profile=stored.trigger_profile,
-            trigger_rate_hz=stored.trigger_rate_hz,
-            description=stored.description,
-            devices=devices,
-            max_offset_s=abs(worst.offset_s) if worst else None,
-            max_offset_device=worst.name if worst else None,
-        )
-
-    def calibration_check(self, body: CalibrationIn) -> ItemOut:
-        """Queue ``check_shot_sync`` over *devices* (box OFF, no shot, no run)."""
-        kwargs: dict[str, Any] = {}
-        if body.trigger_profile:
-            kwargs["trigger_profile"] = body.trigger_profile
-        if body.tolerance_s is not None:
-            kwargs["tolerance_s"] = body.tolerance_s
-        return self._queue_item(
-            "check_shot_sync",
-            [self._device_references(body.devices)],
-            kwargs,
-            what="a sync check",
-        )
-
-    def calibration_measure(self, body: CalibrationIn) -> ItemOut:
-        """Queue ``measure_shot_offsets`` over *devices*; ``write`` stores the result."""
-        kwargs: dict[str, Any] = {"write": bool(body.write)}
-        if body.trigger_profile:
-            kwargs["trigger_profile"] = body.trigger_profile
-        if body.shots is not None:
-            if body.shots < 1:
-                raise ScannerError("invalid_request", "shots must be at least 1")
-            kwargs["shots"] = body.shots
-        out = self._queue_item(
-            "measure_shot_offsets",
-            [self._device_references(body.devices)],
-            kwargs,
-            what="an offset measurement",
-        )
-        if body.write:
-            out.message = (out.message + " · " if out.message else "") + (
-                "a written measurement reaches the worker at its next environment "
-                "open, not immediately"
-            )
-        return out
-
     def save_preset(self, name: str, body: SavePresetIn) -> SavePresetOut:
         """Save a preset as ``presets/<name>.yaml``: a commit to main, through the configurator.
 
@@ -1160,8 +1086,7 @@ class ScannerService:
         """Close and reopen the worker environment, so it re-reads its configs and devices; idle and empty only.
 
         The worker reads trigger profiles, the scan-variable catalogue, the
-        native-device registry, the panel devices, the shot offsets and the
-        GEECS DB's roster at
+        native-device registry, the panel devices and the GEECS DB's roster at
         environment open, and a reopen is the only reload (the configurator's
         apply, the page's Refresh devices). The lists this service keeps from
         the DB are dropped with it. With ``restart_gateway`` the CA gateway
@@ -1175,7 +1100,7 @@ class ScannerService:
         environment exists and is idle, nothing runs **and nothing waits**
         (a closed environment is not idle; reopening one is the readiness
         unit's work). Every verb that queues (a preflight, a submit, a move,
-        an action, a calibration, Set to best) is refused with ``reopening``
+        an action, Set to best) is refused with ``reopening``
         meanwhile, and so is one that began before the reopen and reaches
         the lock after it (the reopen generation moved: a submit's preflight
         judged the old configs, and a caller timed out on the wait must never
@@ -1522,22 +1447,6 @@ class ScannerService:
                 "not_found", f"no setup {name!r} in setups/", setups=sorted(setups)
             )
         return flatten(name, setups[name], setups, self.resolver.setup_repo_path(name))
-
-    @staticmethod
-    def _device_references(devices: list[str]) -> list[str]:
-        from geecs_bluesky.qs_client.presets import scan_variable_reference
-
-        names = [d.strip() for d in devices if d and d.strip()]
-        if len(names) < 2:
-            raise ScannerError(
-                "invalid_request",
-                "a calibration needs at least two triggered devices — the "
-                "measurement is the spread between them",
-            )
-        try:
-            return [scan_variable_reference(n) for n in names]
-        except Exception as exc:
-            raise ScannerError("invalid_request", str(exc)) from exc
 
 
 def _preflight_out(report: Any) -> PreflightOut:

@@ -8,7 +8,7 @@ experiment defaults, optimizer configs), the analysis documents (recipes,
 `.himg` and scalar-column jobs, groups), and the platform's (interlocks,
 the native-device registry and family files, panel devices, operator
 policy, screens and the Screen IR, the Control Room's home layout, plot
-settings, archive policy, derived channels, shot offsets, log entries).
+settings, archive policy, derived channels, log entries).
 Every kind is authored new-schema only; no legacy-YAML converter remains.
 
 **Configs are schemas; YAML is just serialization.** The package depends

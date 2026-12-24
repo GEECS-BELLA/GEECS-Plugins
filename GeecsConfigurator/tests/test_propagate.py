@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from geecs_configurator.app import create_app
 from geecs_configurator.kinds import CONSUMERS
-from geecs_configurator.log import Answer, NoApplier
+from geecs_configurator.log import Answer, NoApplier, Row
 from geecs_configurator.service import CommitPath
 from geecs_configurator.settings import Settings
 from geecs_configurator.validation import main as validate_main
@@ -43,7 +44,7 @@ def share(origin: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _client(origin: Path, state: Path, share: Path | None = None, applier: object = None) -> TestClient:  # fmt: skip
-    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_ANALYSIS_FOLDERS": "Ns", "GEECS_CONFIGURATOR_STATE_DIR": str(state), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_RECONCILE_SECONDS": "0", "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_EXPERIMENT": "Bench"}  # fmt: skip
+    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_ANALYSIS_FOLDERS": "Ns", "GEECS_CONFIGURATOR_STATE_DIR": str(state), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_EXPERIMENT": "Bench"}  # fmt: skip
     if share is not None:
         env["GEECS_CONFIGURATOR_SHARE_CLONE"] = str(share)
     return TestClient(create_app(Settings.from_env(env), applier=applier))  # type: ignore[arg-type]
@@ -71,7 +72,7 @@ def test_a_merge_on_main_takes_effect_on_the_timer_fetch_and_is_logged(origin: P
 def test_the_timer_alone_propagates_a_merge(origin: Path, other: Path, tmp_path: Path) -> None:  # fmt: skip
     import time
 
-    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_ANALYSIS_FOLDERS": "Ns", "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_RECONCILE_SECONDS": "0", "GEECS_CONFIGURATOR_FETCH_SECONDS": "0.1"}  # fmt: skip
+    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_ANALYSIS_FOLDERS": "Ns", "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path / "s"), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_FETCH_SECONDS": "0.1"}  # fmt: skip
     with TestClient(create_app(Settings.from_env(env))) as c:
         theirs = push_change(other, f"{SETUPS}/low_power.yaml", VALID, "merged while nobody had the editor open")  # fmt: skip
         deadline = time.monotonic() + 10
@@ -181,16 +182,32 @@ def test_the_rows_states_come_from_the_seam(committing: TestClient, origin: Path
     assert 'data-state="degraded">pending</span>' in page and "Ada via configurator" in page  # fmt: skip
 
 
-def test_an_inbox_publish_is_logged(committing: TestClient) -> None:
-    from geecs_schemas.shot_offsets import ShotOffsets
-    import yaml
+def test_each_timer_pass_keeps_its_own_period(committing: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """Fetch every 60 s beside applies every 45 s: neither waits for the other's tick."""
+    cp = committing.app.state.commit
+    now, ran = [0.0], []
 
-    repo = committing.app.state.repo
-    doc = ShotOffsets(reference="A", devices={"A": {"offset_s": 0.0}})
-    (repo.inbox / "scanner_configs/experiments/Bench/shot_offsets.yaml").write_text(yaml.safe_dump(doc.model_dump(mode="json")))  # fmt: skip
-    committing.app.state.commit.reconcile()
+    class Stop:
+        def wait(self, seconds: float) -> bool:
+            now[0] += seconds
+            return now[0] > 200
+
+    monkeypatch.setattr(cp, "settings", dataclasses.replace(cp.settings, fetch_seconds=60.0, apply_seconds=45.0))  # fmt: skip
+    monkeypatch.setattr("geecs_configurator.service.time.monotonic", lambda: now[0])
+    monkeypatch.setattr(cp, "fetch", lambda: ran.append(("fetch", now[0])))
+    monkeypatch.setattr(cp, "_settle_in_background", lambda: ran.append(("apply", now[0])))  # fmt: skip
+    cp.run(Stop())
+    assert [t for what, t in ran if what == "fetch"] == [60, 120, 180]
+    assert [t for what, t in ran if what == "apply"] == [45, 90, 135, 180]
+
+
+def test_a_row_of_the_retired_inbox_still_reads(committing: TestClient) -> None:
+    """The log keeps its history: a measurement published before #1740 stays on the page."""
+    cp = committing.app.state.commit
+    cp.log.add(Row(source="published", who="worker", kind="shot_offsets", path=f"{SETUPS}/../shot_offsets.yaml", state="applied"))  # fmt: skip
     (row,) = committing.get("/api/log").json()
-    assert (row["source"], row["kind"], row["state"]) == ("published", "shot_offsets", "pending")  # fmt: skip
+    assert (row["source"], row["kind"]) == ("published", "shot_offsets")
+    assert committing.get("/log").status_code == 200
 
 
 def test_the_log_page_without_the_commit_path_says_read_only(
@@ -208,8 +225,6 @@ def test_the_home_page_has_save_only_with_the_commit_path(committing: TestClient
 
 
 def test_nothing_of_the_service_lands_on_a_refused_main(origin: Path, other: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    from geecs_configurator import inbox
-
     with _client(origin, tmp_path / "s") as c:
         cp = _commit(c)
         doc = c.get(f"/api/documents/setup/low_power.yaml{B}").json()
@@ -229,15 +244,10 @@ def test_nothing_of_the_service_lands_on_a_refused_main(origin: Path, other: Pat
             git("rev-parse", "main", cwd=origin) == raced[0]
         )  # nothing of ours on top of it
         assert not [r for r in c.get("/api/log").json() if r["source"] == "saved"]
-        # the inbox neither
-        (cp.repo.inbox / "scanner_configs/experiments/Bench/shot_offsets.yaml").write_text("schema_version: 1\nreference: A\ndevices:\n  A: {offset_s: 0.0}\n")  # fmt: skip
-        assert [p.outcome for p in cp.reconcile()] == ["failed"]
-        assert git("rev-parse", "main", cwd=origin) == raced[0]
         refused = [r for r in c.get("/api/log").json() if r["source"] == "refused"]
         assert (
             len(refused) == 1 and refused[0]["who"] == "Seed"
         )  # the author of the invalid change
-        inbox.reset_backoff(cp.repo)
 
 
 def test_a_fresh_state_starts_from_the_share_and_never_applies_a_refused_main(origin: Path, other: Path, share: Path, tmp_path: Path) -> None:  # fmt: skip

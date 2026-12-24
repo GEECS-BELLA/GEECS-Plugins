@@ -114,8 +114,6 @@ def _namespace(registry: NativeDevices, tmp_path: Path, **kwargs):
 def test_each_entry_is_a_native_camera_at_the_derived_prefix(
     ca, tmp_path: Path, monkeypatch
 ) -> None:
-    from tests.test_namespace import _offset
-
     from geecs_bluesky import data_paths
     from geecs_bluesky.data_paths import native_ioc_save_path
     from geecs_bluesky.devices.hdf_plugin import PluginPathProvider
@@ -128,7 +126,7 @@ def test_each_entry_is_a_native_camera_at_the_derived_prefix(
             "UC_FlirCam": {"kind": "aravis_camera", "trigger_source": "line0"},
         }
     )
-    ns = _namespace(registry, tmp_path, drain_offsets={"uc_nativecam": 0.012})
+    ns = _namespace(registry, tmp_path)
     cam = ns["UC_NativeCam"]
     assert isinstance(cam, NativeCamera) and ns.devices["UC_NativeCam"] is cam
     assert cam.name == "uc_nativecam" and cam._geecs_device_name == "UC_NativeCam"
@@ -136,7 +134,6 @@ def test_each_entry_is_a_native_camera_at_the_derived_prefix(
     assert cam.trigger_source == NativeTriggerSource.SOFTWARE
     assert cam.driver.acquire.source == "ca://testexp:uc_nativecam:cam1:Acquire_RBV"
     assert cam.hdf.capture.source == "ca://testexp:uc_nativecam:HDF1:Capture_RBV"
-    assert _offset(cam) == pytest.approx(0.012)
     # A GEECS name that is not an identifier binds by safe_name, like a DB device.
     line = ns.devices["uc_line_cam"]
     assert (

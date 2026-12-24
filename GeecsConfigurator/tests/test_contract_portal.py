@@ -58,7 +58,7 @@ def committing(origin: Path, tmp_path_factory: pytest.TempPathFactory, monkeypat
     """The commit path on, the portal reading the live checkout (as the share's clone follows it)."""
     monkeypatch.setattr("geecs_configurator.app.FRESH_S", -1.0)
     state = tmp_path_factory.mktemp("service")
-    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_ANALYSIS_FOLDERS": "Ns", "GEECS_CONFIGURATOR_STATE_DIR": str(state), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_RECONCILE_SECONDS": "0", "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_EXPERIMENT": "Bench", "GEECS_CONFIGURATOR_PORTAL_URL": PORTAL}  # fmt: skip
+    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_ANALYSIS_FOLDERS": "Ns", "GEECS_CONFIGURATOR_STATE_DIR": str(state), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_EXPERIMENT": "Bench", "GEECS_CONFIGURATOR_PORTAL_URL": PORTAL}  # fmt: skip
     with _portal(state / "live" / "scan_analysis_configs") as portal:
         with TestClient(create_app(Settings.from_env(env), portal_http=portal)) as client:  # fmt: skip
             yield client

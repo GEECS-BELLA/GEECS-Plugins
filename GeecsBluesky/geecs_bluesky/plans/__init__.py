@@ -6,15 +6,13 @@ bound — strict (:mod:`.on_demand`, one shot-table row per fire, every
 per-shot device in its own stream, the native :mod:`.optimize` loop
 included; :mod:`.strict` holds the shared shot helpers) or fly
 (:mod:`.fly`, a software tick, no box) — plus the day-scoped
-scan-number claim (:mod:`.claim_scan`), :mod:`.apply_setup` (a setup as
-one queue item) and the once-run shot-offset :mod:`.calibration`.
+scan-number claim (:mod:`.claim_scan`), and :mod:`.apply_setup` (a setup as
+one queue item).
 """
 
 from geecs_bluesky.plans.claim_scan import claim_scan, claim_scan_number
-from geecs_bluesky.plans.strict import fire_and_await_shot
 
 __all__ = [
     "claim_scan",
     "claim_scan_number",
-    "fire_and_await_shot",
 ]

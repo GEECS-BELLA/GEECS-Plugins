@@ -153,9 +153,8 @@ deploy/           the unit template + DEPLOYMENT.md
   never read, so a missing name is not yet wrong, nor what is listed final;
   a device whose files disagree is left out, named in `detail`. `/api/devices` is
   another answer: the manager's bare names.
-- **Idle-only items.** A move (`mv`) and the two
-  calibration plans are queue items that run by themselves the moment they
-  are added, so the service refuses them unless the manager is idle **and
+- **Idle-only items.** A move (`mv`) and Set to best
+  are queue items that run by themselves the moment they are added, so the service refuses them unless the manager is idle **and
   nothing waits** — the check and the add happen under the one lock.
 - **Append only behind a started queue** (#1281). Add to Queue posts
   `append: true`: the client adds behind the waiting items while the
@@ -210,12 +209,12 @@ deploy/           the unit template + DEPLOYMENT.md
 - **The environment reopen is the configurator's apply**
   (`reopen_environment`, `POST /api/environment/reopen`): the worker reads
   trigger profiles, the scan-variable catalogue, the native-device
-  registry, the panel devices (`panel_devices.yaml`, for a trigger
-  profile's native devices) and the shot offsets only at environment open. Under the one
+  registry and the panel devices (`panel_devices.yaml`, for a trigger
+  profile's native devices) only at environment open. Under the one
   lock, refused unless the environment is open and idle, nothing runs
   **and nothing waits** (a closed environment is the readiness unit's to
   open, never this route's); while it runs `StatusOut.reopening` is true,
-  every verb that queues (preflight, submit, move, action, calibration,
+  every verb that queues (preflight, submit, move, action,
   Set to best) is refused with `reopening`, and so is one that began before
   the reopen and reaches the lock after it (`_reopen_guard` /
   `_check_generation`: never an item queued after its caller waited out a
@@ -280,8 +279,8 @@ deploy/           the unit template + DEPLOYMENT.md
   page reads one readback per name when it loads or adds it, never polls.
   Not the configs repo: a list edited daily would keep that checkout
   dirty and, once committed, block `git pull` on the host.
-- **The page derives no verdict.** Whether Start queue, a move, a
-  calibration or Set to best may run, and the run word and its colour, are
+- **The page derives no verdict.** Whether Start queue, a move
+  or Set to best may run, and the run word and its colour, are
   `service/verdicts.py`'s, computed once per status poll and raised by the
   verbs themselves (`StatusOut.start_queue_blocker`, `idle_blocker`,
   `run_word`, `run_kit`). The page relays them, and a field it does not

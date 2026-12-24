@@ -93,7 +93,7 @@ def _descriptor(col: DocCollector, name: str) -> dict:
 def test_a_native_saver_and_a_scalar_device_stream_one_event_per_stamp(
     RE: RunEngine, tmp_path: Path
 ) -> None:
-    """The HASO's shape and a power supply's, non-essential beside an essential camera.
+    """The HASO's shape and a power supply's, not required, beside a required camera.
 
     Saving switches on exactly once (the unbounded prepare after
     ``open_run``) and off exactly once (unstage); each device's stream has
@@ -171,7 +171,7 @@ def test_a_device_three_times_slower_than_the_rep_rate_records_a_third(
     ]
 
 
-def test_a_late_stamping_non_essential_never_stretches_the_strict_cadence(
+def test_a_late_stamping_optional_device_never_stretches_the_strict_cadence(
     RE: RunEngine, tmp_path: Path
 ) -> None:
     """The HASO's stamp lands 0.6 s after each fire; the strict rows do not wait.
@@ -207,7 +207,7 @@ def test_a_late_stamping_non_essential_never_stretches_the_strict_cadence(
     assert 1 <= len(events) < 5  # the last shots' stamps land after the close
 
 
-def test_a_non_essential_that_publishes_nothing_warns_and_never_fails(
+def test_an_optional_device_that_publishes_nothing_warns_and_never_fails(
     RE: RunEngine, caplog
 ) -> None:
     """A power supply that never stamps (U_BCaveMagSpecPS today): zero events, success."""
@@ -229,10 +229,10 @@ def test_a_non_essential_that_publishes_nothing_warns_and_never_fails(
     assert caplog.records[-1].levelno == logging.WARNING
 
 
-def test_a_scalars_view_non_essential_streams_its_scalars_without_files(
+def test_an_optional_scalars_view_streams_its_scalars_without_files(
     RE: RunEngine, tmp_path: Path
 ) -> None:
-    """``save_images: false`` on a non-essential: its stamp and scalars, no saving."""
+    """``save_images: false`` on a device not required: its stamp and scalars, no saving."""
     (tmp_path / "Scan001").mkdir()
     box = EdgeBox()
     count = _count(RE, box)
@@ -277,10 +277,10 @@ def test_a_free_running_device_is_a_condition_and_cannot_be_required(
     assert [r["data"]["u_gauge-pressure"] for r in _rows(col)] == [3.0, 3.0]
 
 
-def test_a_plugin_backed_non_essentials_descriptor_follows_the_geometry_the_plugin_settles(
+def test_an_optional_plugin_cameras_descriptor_follows_the_geometry_the_plugin_settles(
     RE: RunEngine, tmp_path: Path
 ) -> None:
-    """GEECS-Plugins#1023 (the rebuild's review): a non-essential plugin stream is declared at the close.
+    """GEECS-Plugins#1023 (the rebuild's review): an optional plugin stream is declared at the close.
 
     Declared right after ``open_run`` — the box quiet, no frame yet — the
     descriptor carried the held frame's shape (4 x 6) while the

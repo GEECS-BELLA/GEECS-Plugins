@@ -200,7 +200,7 @@ class ScanInfoCallback(_RunCallback):
         path = folder / f"ScanInfo{folder.name}.ini"
         text = "".join(scan_info_lines(start, end_info=end_info))
         try:
-            replace_text(path, text, fsync=False)
+            replace_text(path, text)
         except OSError as exc:
             # A rename over the file needs DELETE access on SMB (EACCES), and
             # fails while another client holds it open without delete sharing

@@ -69,7 +69,7 @@ class TestScanRequest:
                     }
                 ],
                 "shots_per_step": 10,
-                "acquisition": "free_run",
+                "acquisition": "strict",
                 "save_sets": ["undulator_baseline", "aux_diagnostics"],
                 "trigger_profile": "htu_laser_off",
                 "description": "jet z scan with probe",

@@ -912,20 +912,20 @@ def _with_delay(RE: RunEngine, cam: NativeCamera, delay_us: float) -> None:
 def test_the_stamps_are_timed_from_the_trigger_each_run(
     RE: RunEngine, tmp_path: Path
 ) -> None:
-    """The live exposure and trigger delay (µs) join the stored offset at each run's first prepare.
+    """The live exposure and trigger delay (µs) are the offset, set at each run's first prepare.
 
     The frame's EPICS stamp is taken when the finished frame reaches the
     driver; every reader subtracts ``drain_offset``.  Never accumulated
-    across runs: each run starts from the stored offset.
+    across runs.
     """
-    cam, _ = _camera(RE, tmp_path, drain_offset=0.01)
+    cam, _ = _camera(RE, tmp_path)
     set_mock_value(cam.driver.acquire_time, 0.9)
     _with_delay(RE, cam, 400.0)
     _run(RE, lambda: cam.stage())
     _run(RE, lambda: cam.prepare(STRICT_TRIGGER_INFO))
     _run(RE, lambda: cam.prepare(STRICT_TRIGGER_INFO))  # strict prepares every shot
     config = _run(RE, lambda: cam.read_configuration())
-    assert config["adtest_cam1-drain_offset"]["value"] == pytest.approx(0.01 + 0.9004)
+    assert config["adtest_cam1-drain_offset"]["value"] == pytest.approx(0.9004)
     _run(RE, lambda: cam.unstage())
 
     set_mock_value(cam.driver.acquire_time, 0.001)  # changed between runs
@@ -933,7 +933,7 @@ def test_the_stamps_are_timed_from_the_trigger_each_run(
     _run(RE, lambda: cam.stage())
     _run(RE, lambda: cam.prepare(UNBOUNDED_TRIGGER_INFO))
     config = _run(RE, lambda: cam.read_configuration())
-    assert config["adtest_cam1-drain_offset"]["value"] == pytest.approx(0.011)
+    assert config["adtest_cam1-drain_offset"]["value"] == pytest.approx(0.001)
     _run(RE, lambda: cam.unstage())
 
 
@@ -942,7 +942,7 @@ def test_a_camera_without_the_delay_record_connects_and_takes_no_delay(
 ) -> None:
     """``TriggerDelay_RBV`` is geecs-epics' add-on record: a camera without it still runs."""
     monkeypatch.setattr(native, "STAMP_LAG_READ_S", 0.2)
-    cam, _ = _camera(RE, tmp_path, drain_offset=0.02)
+    cam, _ = _camera(RE, tmp_path)
     cam._delay_connected = False  # as on a real camera: connected at the first prepare
     set_mock_value(cam.driver.acquire_time, 0.5)
 
@@ -953,7 +953,7 @@ def test_a_camera_without_the_delay_record_connects_and_takes_no_delay(
     _run(RE, lambda: cam.stage())
     _run(RE, lambda: cam.prepare(STRICT_TRIGGER_INFO))
     config = _run(RE, lambda: cam.read_configuration())
-    assert config["adtest_cam1-drain_offset"]["value"] == pytest.approx(0.52)
+    assert config["adtest_cam1-drain_offset"]["value"] == pytest.approx(0.5)
     assert any("no trigger delay readable" in m for m in caplog.messages)
     _run(RE, lambda: cam.unstage())
 
@@ -964,13 +964,13 @@ def test_a_camera_without_the_delay_record_connects_and_takes_no_delay(
 def test_an_unusable_exposure_corrects_nothing_and_says_so(
     RE: RunEngine, tmp_path: Path, caplog, exposure, delay
 ) -> None:
-    cam, _ = _camera(RE, tmp_path, drain_offset=0.02)
+    cam, _ = _camera(RE, tmp_path)
     set_mock_value(cam.driver.acquire_time, exposure)
     _with_delay(RE, cam, delay)
     _run(RE, lambda: cam.stage())
     _run(RE, lambda: cam.prepare(STRICT_TRIGGER_INFO))
     config = _run(RE, lambda: cam.read_configuration())
-    assert config["adtest_cam1-drain_offset"]["value"] == pytest.approx(0.02)
+    assert config["adtest_cam1-drain_offset"]["value"] == 0.0
     assert any("not corrected this run" in m for m in caplog.messages)
     _run(RE, lambda: cam.unstage())
 

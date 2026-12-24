@@ -52,8 +52,8 @@ gateway plugin cameras or not — in **strict** and **fly** `count` and
 (`geecs_data_utils.shot_table`), registered in Tiled, found by analysis.
 
 Refused at bind with a named error (not absent — each falls through a
-GEECS-only branch otherwise): the
-calibration plans, `optimize` (its live frames match on gateway PVs),
+GEECS-only branch otherwise):
+`optimize` (its live frames match on gateway PVs),
 scan-mode profiles (the IOC never acknowledges `ScanStart`; box-less
 profiles fire no edge), a preset that asks for `X.scalars` of a native
 camera. Out of the first build, added since: the other kinds (§7–§10),
@@ -203,7 +203,7 @@ with GEECS logics:
   host's clock NTP-disciplined (PTP later) — the stamp is the join key.
   The pair is taken when the finished frame reaches the driver (ADAravis's
   `updateTimeStamp`), after the trigger delay and the exposure; the run's
-  first prepare adds both, read live, to the camera's `drain_offset`, which
+  first prepare reads both live into the camera's `drain_offset`, which
   every reader subtracts. The camera's own `NDArrayTimeStamp` (latched by
   the camera, its power-up clock) would need PTP or a per-run fit, which not
   every camera here supports.
@@ -686,8 +686,8 @@ computed"); `X.scalars` only when the entry declares scalars.
 
 **Timestamp**: the EPICS pair stamps the capture when the scope reports
 it ready (ioc-picoscope's driver polls every 2 ms), after the post-trigger
-samples; the run's first prepare adds that span to the stored
-`drain_offset`, as a camera adds its exposure: `(NumSamples_RBV −
+samples; the run's first prepare sets `drain_offset` to that span,
+as a camera's to its exposure: `(NumSamples_RBV −
 floor(NumSamples_RBV × PreTrigger_RBV / 100)) × SampleInterval_RBV` plus
 half the poll, read under the run lock.
 

@@ -19,8 +19,8 @@ wires the pieces the other modules keep apart:
   are not this box's record, and never reach the apply seam), its state the apply seam's
   answer, and the share's clone is fast-forwarded from the service's
   repository;
-- the **timer**: the inbox every ``reconcile_seconds``, a fetch every
-  ``fetch_seconds``, the queued applies every ``apply_seconds`` on a
+- the **timer**: a fetch every ``fetch_seconds``, the queued applies
+  every ``apply_seconds`` on a
   thread of their own (:meth:`CommitPath.settle_queued`) (how a merge on GitHub takes effect with nobody in the
   editor);
 - the **credential**: the GitHub App's installation token for git and its
@@ -37,7 +37,7 @@ from pathlib import Path
 
 import httpx
 
-from geecs_configurator import inbox, validation
+from geecs_configurator import validation
 from geecs_configurator.github import AppCredential, AppPullRequests
 from geecs_configurator.log import Answer, Applier, CommitLog, NoApplier, Row
 from geecs_configurator.ownership import Ownership
@@ -249,7 +249,7 @@ class CommitPath:
         self._settle_pending(new)
         for sha, email, author, paths in self.repo.commits(old, new):
             if email == self.settings.committer_email:
-                continue  # the service's own: the save or the inbox logs it
+                continue  # the service's own: the save logs it
             # another facility's paths: not this box's row, never applied here (the live checkout is at ``new``)
             for path in self._owned_changes(self.repo.live, new, paths):
                 if path in known:
@@ -265,7 +265,7 @@ class CommitPath:
     def _settle_pending(self, new: str) -> None:
         """Re-answer the service's own rows left ``pending`` because their commit was not live yet, now that it is."""
         for row in self.log.rows(limit=10_000):
-            if row.source in ("saved", "deleted", "published") and row.state == "pending" and self.ownership.owns(row.path) and row.detail.startswith(NOT_LIVE) and row.commit and self.repo.is_ancestor(row.commit, new):  # fmt: skip
+            if row.source in ("saved", "deleted") and row.state == "pending" and self.ownership.owns(row.path) and row.detail.startswith(NOT_LIVE) and row.commit and self.repo.is_ancestor(row.commit, new):  # fmt: skip
                 answer = self.applier.apply(row.kind, row.path)
                 self.log.add(row.model_copy(update=answer.row_fields()))  # fmt: skip
 
@@ -311,24 +311,6 @@ class CommitPath:
 
     # ------------------------------------------------------------ the timer
 
-    def reconcile(self) -> list[inbox.Published]:
-        """Publish what waits in the inbox, logging each publish (no git when it is empty)."""
-        experiments = self.inbox_experiments()
-        if not inbox.pending(self.repo, experiments):
-            return []
-        author = Identity(self.settings.inbox_author, self.settings.committer_email)
-        results = inbox.reconcile(self.repo, experiments, author)
-        for r in results:
-            if r.outcome == "committed":
-                answer = self._answer(r.kind, r.path, r.commit)
-                self.log.add(Row(source="published", who=self.settings.inbox_author, kind=r.kind, path=r.path, commit=r.commit, **answer.row_fields()))  # fmt: skip
-        return results
-
-    def inbox_experiments(self) -> list[str]:
-        """The experiments whose worker writes this box publishes: the owned ones the repo has a folder for."""
-        there = set(self.store.experiments())
-        return [e for e in self.ownership.experiments if e in there]
-
     def settle_queued(self) -> int:
         """Do the queued applies (one pass, the applier's :meth:`~log.Applier.settle`); how many rows were tried.
 
@@ -336,7 +318,7 @@ class CommitPath:
         the live checkout, so the reopen or onboard that follows reads them.
         The repository's lock is held through the pass, so no fast-forward
         rewrites a file while the worker or the archiver reads it (a save or
-        a publish waits for it; a read serves the last accepted main after
+        a proposal waits for it; a read serves the last accepted main after
         its bounded wait). A row whose answer changed gets a newer line.
         """
         # owned rows only: the log holds no other (a row left from before the box owned less is never applied here)
@@ -378,23 +360,21 @@ class CommitPath:
             logger.warning("the timer fetch did not apply main: %s", exc)
 
     def run(self, stop: threading.Event) -> None:
-        """The timer: the inbox every ``reconcile_seconds``, a fetch every ``fetch_seconds``, until ``stop``."""
-        every, fetch_every, apply_every = (
-            self.settings.reconcile_seconds,
+        """The timer: a fetch every ``fetch_seconds``, the queued applies every ``apply_seconds``, until ``stop``."""
+        fetch_every, apply_every = (
             self.settings.fetch_seconds,
             self.settings.apply_seconds,
         )
-        tick = min(t for t in (every, fetch_every, apply_every) if t > 0)
-        last_fetch = last_apply = time.monotonic()
-        while not stop.wait(tick):
+        start = time.monotonic()
+        next_fetch = start + fetch_every if fetch_every > 0 else float("inf")
+        next_apply = start + apply_every if apply_every > 0 else float("inf")
+        while not stop.wait(max(0.0, min(next_fetch, next_apply) - time.monotonic())):
             try:
-                if every > 0:
-                    self.reconcile()
-                if fetch_every > 0 and time.monotonic() - last_fetch >= fetch_every:
-                    last_fetch = time.monotonic()
+                if time.monotonic() >= next_fetch:
+                    next_fetch = time.monotonic() + fetch_every
                     self.fetch()
-                if apply_every > 0 and time.monotonic() - last_apply >= apply_every:
-                    last_apply = time.monotonic()
+                if time.monotonic() >= next_apply:
+                    next_apply = time.monotonic() + apply_every
                     self._settle_in_background()
             except (
                 Exception

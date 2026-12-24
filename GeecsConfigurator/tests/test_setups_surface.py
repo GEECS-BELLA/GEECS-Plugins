@@ -79,7 +79,7 @@ def surface(root: Path, fake: FakeScanner) -> TestClient:
 def committing_surface(origin: Path, fake: FakeScanner, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> TestClient:  # fmt: skip
     """The commit path on over origin, owning Bench, with a scanner for Bench."""
     monkeypatch.setattr("geecs_configurator.app.FRESH_S", -1.0)
-    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path_factory.mktemp("service")), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_RECONCILE_SECONDS": "0", "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_EXPERIMENT": "Bench", "GEECS_CONFIGURATOR_SCANNER_URL": f"Bench={SCANNER},Empty={SCANNER}"}  # fmt: skip
+    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_STATE_DIR": str(tmp_path_factory.mktemp("service")), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_EXPERIMENT": "Bench", "GEECS_CONFIGURATOR_SCANNER_URL": f"Bench={SCANNER},Empty={SCANNER}"}  # fmt: skip
     with _app(Settings.from_env(env), fake) as c:
         yield c
 

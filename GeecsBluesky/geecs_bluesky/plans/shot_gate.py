@@ -107,7 +107,7 @@ def hold_for_permission(gate: ShotGate | None, pause: Any = None):
     The wait yields a checkpoint every :data:`HOLD_CHECKPOINT_S`, so a
     deferred pause requested during a hold lands there; the resume waits
     on with the same deadline. Every caller holds outside an event bundle
-    and non-rewindable (the strict slot, the calibration), so the
+    and non-rewindable (the strict slot), so the
     checkpoint caches nothing and a resume replays nothing.
 
     Parameters
@@ -208,7 +208,7 @@ def fire_gated(shot_control: Any, gate: ShotGate | None):
     """Plan: the SINGLESHOT put, if the gate still permits it; whether it fired.
 
     The last permission check sits here, with no await between it and the
-    put, so a verdict that lapsed while the caller announced or armed stops
+    put, so a verdict that lapsed while the caller announced the shot stops
     the fire: nothing is put and ``False`` is returned, and the caller holds
     again.  The fire is marked before the put, not after it: the put returns
     only once the box acknowledges, and a verdict taken during that wait

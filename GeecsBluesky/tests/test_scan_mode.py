@@ -1069,23 +1069,6 @@ def test_a_plain_profile_is_untouched_by_the_control(
     assert not stack.timeline and not control.entered
 
 
-def test_the_calibration_plans_refuse_a_scan_mode_profile(
-    RE: RunEngine, stack: Stack
-) -> None:
-    cam = _camera(RE, FakeBox(), CAM)
-    stack.start()
-    bound = bind_plans(
-        _profiles(RE, stack.timeline, use_scan_mode=True),
-        scan_mode=stack.make_control(),
-    )
-    other = _camera(RE, FakeBox(), "UC_Other")
-    for name in ("measure_shot_offsets", "check_shot_sync"):
-        with pytest.raises(
-            GeecsConfigurationError, match="calibration plans do not support"
-        ):
-            RE(bound[name]([cam, other]))
-
-
 def test_release_scan_mode_ends_a_run_a_halt_left(RE: RunEngine, stack: Stack) -> None:
     stack.start()
     control = stack.make_control()

@@ -127,7 +127,7 @@ def test_the_pull_request_is_opened_as_the_app(key: tuple[Path, bytes], github: 
 def _app_env(origin: Path, state: Path, key: Path) -> dict[str, str]:
     return {
         "GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_ANALYSIS_FOLDERS": "Ns", "GEECS_CONFIGURATOR_STATE_DIR": str(state), "GEECS_CONFIGURATOR_ORIGIN": str(origin),
-        "GEECS_CONFIGURATOR_RECONCILE_SECONDS": "0", "GEECS_CONFIGURATOR_FETCH_SECONDS": "0",
+        "GEECS_CONFIGURATOR_FETCH_SECONDS": "0",
         "GEECS_CONFIGURATOR_GITHUB_REPO": "org/configs", "GEECS_CONFIGURATOR_GITHUB_APP_ID": "123",
         "GEECS_CONFIGURATOR_GITHUB_INSTALLATION_ID": "456", "GEECS_CONFIGURATOR_GITHUB_APP_KEY_FILE": str(key),
     }  # fmt: skip
@@ -163,9 +163,6 @@ def test_a_refused_pull_request_keeps_the_pushed_branch_and_says_so(key: tuple[P
 
 
 def test_github_down_is_a_git_failure_everywhere_never_a_500(key: tuple[Path, bytes], github: FakeGitHub, origin: Path, tmp_path: Path) -> None:  # fmt: skip
-    from geecs_configurator import inbox
-    from geecs_configurator.app import reconcile
-
     state = tmp_path / "s"
     env = _app_env(origin, state, key[0])
     with TestClient(create_app(Settings.from_env(env), http=httpx.Client(transport=httpx.MockTransport(github)))) as c:  # fmt: skip
@@ -181,13 +178,6 @@ def test_github_down_is_a_git_failure_everywhere_never_a_500(key: tuple[Path, by
         doc = r.json()
         saved = c.put("/api/documents/setup/low_power.yaml?experiment=Bench", json={"document": {**doc["document"], "description": "x"}, "etag": etag, "operator": "Ada"})  # fmt: skip
         assert saved.status_code == 502 and "no credential" in saved.json()["detail"]
-        repo = c.app.state.repo
-        (repo.inbox / "scanner_configs/experiments/Bench/shot_offsets.yaml").write_text("schema_version: 1\nreference: A\ndevices:\n  A: {offset_s: 0.0}\n")  # fmt: skip
-        assert [p.outcome for p in reconcile(c.app)] == [
-            "failed"
-        ]  # kept, and backing off
-        assert reconcile(c.app) == []
-        inbox.reset_backoff(repo)
 
 
 def test_a_bad_key_file_is_a_git_failure_too(key: tuple[Path, bytes], github: FakeGitHub, origin: Path, tmp_path: Path) -> None:  # fmt: skip

@@ -37,14 +37,13 @@ readiness check asserts the manager lists them all.
 | `optimize` | `plans/optimize.py`: native Xopt ask/tell, one bin per iteration | yes |
 | `mv` | the stock stub with its failure named | no |
 | `apply_setup` | `plans/apply_setup.py`: a named setup (`setups/<name>.yaml`) as plain stubs over the namespace; refused before the first write when its digest differs from the one the client's `md` says was confirmed, or when a device it writes or checks is judged down (the run's liveness rule, `plans/strict.py::down_devices`); a `check` judges its device again when it runs, so a judged device's retained readback never passes it (a `NativeMotor` has no judge yet, as in the run's gate); a failure names the step and the writes already made | no |
-| `measure_shot_offsets`, `check_shot_sync` | the once-run calibration and its preflight (`plans/calibration.py`) | no |
 | `release_scan_mode` | `plans/scan_mode.py`: end GEECS scan mode on the devices of a run that never ended it (a halt skips the finalizers) | no |
 
 The moving stock verbs (`scan`, `list_scan`, `rel_scan`, …) are **not**
 registered: `sweep` is the one moving plan, and it uses `scan_nd`
 internally.  A preset can name only the three scan plans
 (`qs_client.presets.PRESET_PLAN_NAMES`); the utilities take no detector
-list or no positions.  `apply_setup` walks a setup with
+list.  `apply_setup` walks a setup with
 `geecs_schemas.flatten_setup`, the walk the scanner's diff and Canopy's module run.
 
 Every bound scan verb takes, keyword-only, `trigger_profile`,
@@ -55,12 +54,11 @@ passed through),
 `shot_period` (the strict rep-rate throttle),
 `native_image_save` and `background_telemetry`; all ride in the start
 document (`EVENT_SCHEMA.md`).  Every GEECS-defined registered plan
-hands the manager resolved annotation objects — the calibration plans
-and `apply_setup` through `utils.resolve_annotations`, the bound stock
-plans through the signature `strict_plan` rebuilds, `optimize` through
-`inspect.signature(..., eval_str=True)`: the manager evaluates a plan's
-annotations in its own namespace, so postponed (string) annotations
-fail at `queue add`.
+hands the manager resolved annotation objects — `apply_setup` through
+`utils.resolve_annotations`, the bound stock plans through the signature
+`strict_plan` rebuilds, `optimize` through `inspect.signature(...,
+eval_str=True)`: the manager evaluates a plan's annotations in its own
+namespace, so postponed (string) annotations fail at `queue add`.
 
 **Every argument of every GEECS plan is annotated** (`mv`, the stock
 stub, excepted).  The manager turns each device and plan name inside an
@@ -121,8 +119,8 @@ geecs_bluesky/
   plans/fly.py              # fly mode: SoftTickClock (the soft-tick witness), bind_fly
   plans/streams.py          # DeviceStreams: every per-shot device in its own
                             #   <name>_stream (strict/fly, collected per row)
-  plans/strict.py           # shared shot helpers: fire_and_await_shot (the calibration's
-                            #   shot), run_bracket, plugin_reasons, BinCounter,
+  plans/strict.py           # shared shot helpers: run_bracket, plugin_reasons,
+                            #   BinCounter,
                             #   name_failed_status, down_devices (the liveness verdict
                             #   the run's gate and apply_setup share)
   plans/shot_gate.py        # open_gate (connect + first frame before the claim),
@@ -130,7 +128,6 @@ geecs_bluesky/
                             #   long hold pauses), fire_gated (the last check + the put)
   plans/sweep.py            # sweep_plan: the Sweep payload through scan_nd, relative/reset
   plans/optimize.py         # optimize_plan: native Xopt loop, one run, one bin per iteration
-  plans/calibration.py      # measure_shot_offsets / check_shot_sync (once-run, never a step)
   plans/scan_mode.py        # scan mode in the bound plans: the bracket inside the trigger
                             #   bracket, run_device_names, the preflight, release_scan_mode
   plans/apply_setup.py      # apply_setup: a Setup over the namespace (its SettableFactory),
@@ -193,23 +190,25 @@ qserver/                    # the worker: launcher, startup profile, permissions
 
 - **`GeecsDetector`** (`devices/detector.py`) — one GEECS acquirer as a
   `StandardDetector` composed of the ophyd-async 0.19 logics:
-  `GeecsTriggerLogic` (external edges only; the calibrated drain offset is
-  its config signal and `get_deadtime`), `GeecsAcquireLogic` (a shot is
-  `acq_timestamp` advancing; `wait_for_idle` is the shot wait; the baseline
-  is taken **synchronously in `trigger()`** so the plan's very next message,
-  the fire, can never land in a blind window — pinned by a mock race test),
-  `ScalarsDataLogic` (the DB-subscribed scalars + the stamp as columns) and
-  `LvNativeFileDataLogic` (LabVIEW-native saving: `save=on` at prepare from
-  a `PathProvider`, `save=off` at stage and unstage; a per-event reading of
-  the directory — there is no write-complete readback; on a device with no
-  plugin it is the one logic of a fly prepare, the streamed device's
-  run-long saving).  It refuses a bare `bp.count([cam])` at prepare: a GEECS camera
-  cannot self-trigger.  `connected_status` reads the gateway's `CONNECTED`
-  PV — the liveness signal, never a column.  `stage()` stages the scalar
-  signals so per-shot reads come from the monitor cache (an uncached read
-  costs ~0.7 s per row); cached reads are coherent because the gateway
-  posts data before the stamp and caproto and aioca deliver FIFO, so when
-  the stamp advance arrives every cache holds that frame or newer.
+  `GeecsTriggerLogic` (external edges only; the drain offset, `0.0` for a
+  LabVIEW device, is its config signal and `get_deadtime`; no registered
+  plan triggers a detector: the slot reads its counters (frames written, or
+  the stamp monitor), and `trigger()` is the stock protocol's one-shot path),
+  `GeecsAcquireLogic` (a shot is `acq_timestamp` advancing; `wait_for_idle` is
+  the shot wait; the baseline is taken **synchronously in `trigger()`** so the
+  plan's very next message, the fire, can never land in a blind window —
+  pinned by a mock race test), `ScalarsDataLogic` (the DB-subscribed scalars +
+  the stamp as columns) and `LvNativeFileDataLogic` (LabVIEW-native saving:
+  `save=on` at prepare from a `PathProvider`, `save=off` at stage and unstage;
+  a per-event reading of the directory — there is no write-complete readback;
+  on a device with no plugin it is the one logic of a fly prepare, the
+  streamed device's run-long saving).  It refuses a bare `bp.count([cam])` at
+  prepare: a GEECS camera cannot self-trigger.  `connected_status` reads the
+  gateway's `CONNECTED` PV — the liveness signal, never a column.  `stage()`
+  stages the scalar signals so per-shot reads come from the monitor cache (an
+  uncached read costs ~0.7 s per row); cached reads are coherent because the
+  gateway posts data before the stamp and caproto and aioca deliver FIFO, so
+  when the stamp advance arrives every cache holds that frame or newer.
 - **`NativeCamera`** (`devices/native.py`, design in `NATIVE_DEVICES.md`)
   — a camera served by its own EPICS IOC (stock ADAravis + `NDFileHDF5`),
   with the GEECS camera contract: armed once per run (stopped and put in
@@ -221,8 +220,8 @@ qserver/                    # the worker: launcher, startup profile, permissions
   and SWMR-off restored after the stock prepare, the row stamp the frame's
   EPICS timestamp through `scan_stack.epics_timestamp_to_unix`.  That stamp
   is taken when the finished frame reaches the driver, so the run's first
-  prepare adds the camera's live exposure (`AcquireTime_RBV`, s) and
-  trigger delay (`TriggerDelay_RBV`, µs) to its stored `drain_offset`:
+  prepare reads the camera's live exposure (`AcquireTime_RBV`, s) and
+  trigger delay (`TriggerDelay_RBV`, µs) into its `drain_offset`:
   every reader subtracts it, timing the frame from its trigger as a
   LabVIEW camera's driver already does (unreadable: no correction, a
   WARNING).  **The run
@@ -248,9 +247,9 @@ qserver/                    # the worker: launcher, startup profile, permissions
   `expand_preset`), admitted in a fly run; both put at the first prepare
   (after choices checked against the PV's) and restored at `unstage`.
   Its stamp is taken when the scope reports the capture ready, so the
-  first prepare adds the post-trigger window (`NumSamples_RBV` less
-  `floor(NumSamples × PreTrigger_RBV / 100)`, × `SampleInterval_RBV` ns)
-  plus half the driver's 2 ms ready poll to `drain_offset`; liveness is
+  first prepare sets `drain_offset` to the post-trigger window
+  (`NumSamples_RBV` less `floor(NumSamples × PreTrigger_RBV / 100)`, ×
+  `SampleInterval_RBV` ns) plus half the driver's 2 ms ready poll; liveness is
   its `Connected_RBV` (the PicoScope driver never disconnects its asyn
   port; the verdict of its last SDK call, so an idle scope's dropped link
   shows only at the first shot); the stream's frame shape is
@@ -438,10 +437,8 @@ business (`geecs_data_utils.shot_table`, `tiled_export`;
 `tests/test_gated_run_readback.py` over two recorded runs.  When the last
 LabVIEW device has migrated, the plugin's `Rewind` (left for the strict
 streams' `zero_count` at a fresh session) and the PVA file plugin go too,
-with the scan-mode refusal (`NOT_SCAN_MODE`, `native_scope.py`), the
-scan-mode announce, and `measure_shot_offsets_plan` and
-`check_shot_sync_plan` (`plans/calibration.py`): a stamped run carries its
-own offsets.
+with the scan-mode refusal (`NOT_SCAN_MODE`, `native_scope.py`) and the
+scan-mode announce.
 
 **Strict** (`plans/on_demand.py`, the shot-table layout): each run
 bracketed ARMED → STANDBY through the profile's `ShotControl`.  Every
@@ -600,13 +597,12 @@ strict `count`/`sweep` under a box-fired profile, or of a fly one —
 required or not, beside gateway plugin cameras or not: its own datum-only
 stream, a camera's Software source pressed at the fire (fly: at the tick).  A scan-mode profile
 is refused at bind, naming the detector, before the box moves and the claim
-(`registry.refuse_native_run`; `optimize` and the calibration plans
-through `devices/native.refuse_native_detectors`), and so is a
-`free_run` scope in a strict run (`refuse_free_running`); the cabling check and the
-run lock hold at its prepare.  `expand_preset` refuses its `X.scalars`
-(`native_devices=`) and, in the worker's own words (`native_scope`), the
-shapes a preset alone shows — `optimize`, a `free_run` scope without
-`acquisition='fly'` — so the preflight's
+(`registry.refuse_native_run`; `optimize` through
+`devices/native.refuse_native_detectors`), and so is a `free_run` scope in a
+strict run (`refuse_free_running`); the cabling check and the run lock hold at
+its prepare.  `expand_preset` refuses its `X.scalars` (`native_devices=`) and,
+in the worker's own words (`native_scope`), the shapes a preset alone shows —
+`optimize`, a `free_run` scope without `acquisition='fly'` — so the preflight's
 device rules never refuse a native detector for a reason that is not the
 real one.
 
@@ -651,26 +647,22 @@ plan stubs.  The rules:
   stamps).  Before the
   first fire any safe frame permits.
 - **It governs the SINGLESHOT put, nothing else** (`registry.gate_for_run`):
-  every strict `count` / `sweep` / `optimize` fire and every
-  `measure_shot_offsets` shot under the profile; not a fly run (no box)
-  and never a box-less profile (the schema refuses a gate on a profile
-  without SINGLESHOT writes; `ShotControl.shot_gate` is `None` there too),
-  not `mv`, not the box's free-running states.  A permission to fire, never
-  a safety system: the hardware's interlocks stay the safety layer.
+  every strict `count` / `sweep` / `optimize` fire under the profile; not a
+  fly run (no box) and never a box-less profile (the schema refuses a gate on
+  a profile without SINGLESHOT writes; `ShotControl.shot_gate` is `None` there
+  too), not `mv`, not the box's free-running states.  A permission to fire,
+  never a safety system: the hardware's interlocks stay the safety layer.
 - **The last check is `fire_gated`'s**, with no await between it and the
-  put: a permission that lapsed while the slot read its counters,
-  announced the shot or the calibration armed its devices fires nothing,
+  put: a permission that lapsed while the slot read its counters
+  or announced the shot fires nothing,
   and the caller holds again (the slot reads its counters again, so the
   baseline always follows the last hold; a scan-mode shot number announced
-  for it is not re-sent, the refire rule; the calibration's armed devices
-  time out empty and spend no attempt).  The fire is marked when the put
+  for it is not re-sent, the refire rule).  The fire is marked when the put
   is sent, not when the box acknowledges it, and a failed put marks it
   again.  A lost connection ends permission before its teardown.
 - **The hold sits before the slot's baseline** (after the throttle), so a
-  hold never spends a device's shot timeout; the calibration holds before
-  `fire_and_await_shot` arms its devices, and runs non-rewindable, so a
-  resume replays no SINGLESHOT.  A hold pauses the run with the server's
-  reason only after `hold_pause_s` without permission (a verdict that
+  hold never spends a device's shot timeout.  A hold pauses the run with the
+  server's reason only after `hold_pause_s` without permission (a verdict that
   lapses as a wait returns is waited for again); the resume waits again —
   a pause never fires.  The wait passes a checkpoint every
   `HOLD_CHECKPOINT_S` (1 s), so the operator's Pause, and Stop (which
@@ -799,7 +791,7 @@ devices are told the scan, told every shot, and released at the close, so
 they acquire once per announced shot, save shot-numbered files
 (`ScanNNN_<device>_SSS.<ext>`) and apply their own DB start/end values.
 Nothing on the LabVIEW side changes.  Strict only; `optimize` runs the
-same loop; a fly run and the calibration plans refuse the profile.  The
+same loop; a fly run refuses the profile.  The
 worker's side is one Movable, `devices/scan_mode.ScanModeControl`, driven
 at three points (`plans/scan_mode.py`):
 
@@ -1303,13 +1295,10 @@ command) and never imports the gateway (circular).
   device-server, file-plugin (`geecs_pva_plugin_data_base_path`, UNC, as
   the camera servers' plugin service sees it) and Tiled-host roots through
   `read_config_entry` (`data_paths`); the configs-repo root through
-  `geecs_core.configs_repo.scanner_configs_base`.  The worker's one write
-  into the configs tree (`write_shot_offsets`) goes under the **write
-  root**, `GEECS_CONFIGS_WRITE_ROOT` in site.env
-  (`scanner_configs_write_base`; unset = the read root, a laptop's case):
-  on the services box the configurator's inbox, which commits the file,
-  because the live checkout the worker reads is never written (git
-  refuses to fast-forward over an uncommitted file).  Its readers wait
+  `geecs_core.configs_repo.scanner_configs_base`.  The worker
+  never writes the configs tree: on the services box it reads the
+  configurator's live checkout, and git refuses to fast-forward over an
+  uncommitted file.  Its readers wait
   out a fast-forward rewriting a file (`configs_repo.settled_exists`)
   rather than read a missing registry as "none".
 - `[tiled] uri / api_key`: `geecs_data_utils.tiled_catalog`.
@@ -1363,7 +1352,7 @@ with no dependency edge between them.
   `sweep` is the moving plan; the stock verbs are implementation details
   behind it.
 - Read quiescence in a scan step — it costs the longest device timeout;
-  it belongs in the once-run calibration or a preflight.
+  it belongs in a preflight.
 - Re-send a shot number under scan mode, or announce one outside the
   trigger bracket: the counter is run-wide and a refire takes the next
   number; the entry precedes the claim and the exit precedes STANDBY.

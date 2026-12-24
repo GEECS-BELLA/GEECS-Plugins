@@ -1,8 +1,7 @@
 """The commit log: what reached the configs repo, and whether it took effect.
 
-One row per committed document (a save, an inbox publish, a foreign commit
-the service applied or refused), kept as JSON lines in the state directory
-and served on ``/log``. A row's ``state`` is one of four words:
+One row per committed document (a save, a foreign commit the service applied
+or refused), kept as JSON lines in the state directory and served on ``/log``. A row's ``state`` is one of four words:
 
 - **applied**: the document's consumers have taken it up;
 - **queued**: the apply waits for a moment: the service's next apply pass, the worker idle and empty;
@@ -51,7 +50,7 @@ class Row(BaseModel):
 
     id: str = Field(default_factory=lambda: uuid.uuid4().hex[:12])
     at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))  # fmt: skip
-    #: saved (an operator commit), proposed (a pull request), published (the inbox), merged (a foreign commit applied), refused (one that failed the gate)
+    #: saved (an operator commit), proposed (a pull request), published (old rows only: a worker's measurement), merged (a foreign commit applied), refused (one that failed the gate)
     source: Literal["saved", "deleted", "proposed", "published", "merged", "refused"]
     who: str
     kind: str | None

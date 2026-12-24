@@ -48,10 +48,10 @@ from geecs_bluesky.plans.claim_scan import GeecsScanPathProvider
 from tests.ca_mock_helpers import connect_mock
 
 
-def _bounded(
-    quota: int, exposure_timeout: float = DEFAULT_SHOT_TIMEOUT
+def _fly(
+    quota: int = 0, exposure_timeout: float = DEFAULT_SHOT_TIMEOUT
 ) -> FlyTriggerInfo:
-    """A bounded fly prepare: *quota* edges.  No plan issues one; the device's paths stay pinned."""
+    """A fly prepare: unbounded, or (refused) a counted batch of *quota*."""
     return FlyTriggerInfo(
         trigger=DetectorTrigger.EXTERNAL_EDGE,
         number_of_events=quota,
@@ -198,6 +198,20 @@ def test_scalars_view_reads_empty_after_a_missed_shot(
     assert math.isnan(reading["uc_testcam-meancounts"]["value"])
 
 
+def test_scalars_view_leaves_fly_mode_before_it_waits(
+    RE: RunEngine, tmp_path: Path
+) -> None:
+    """A device stream leaves ``fly`` set; the view's trigger still waits for the stamp."""
+    cam = _camera(RE, tmp_path, shot_timeout=0.2)
+
+    async def after_a_stream():
+        cam._acquire.fly = True
+        with pytest.raises(GeecsTriggerTimeoutError):
+            await cam.scalars.trigger()
+
+    _run(RE, lambda: after_a_stream())
+
+
 def test_mask_missed_shot_blanks_by_type() -> None:
     """Every kind of stale value is blanked: floats, ints, bools, numpy scalars, arrays."""
     import numpy as np
@@ -318,20 +332,23 @@ def test_count_timeouts_name_the_plugins_reason(RE: RunEngine, tmp_path: Path) -
     assert "UC_TestCam: no frame counted by the file plugin within" in text
     assert text.endswith(f" — file plugin uc_testcam-hdf: {refusal}")
 
-    async def batch() -> str:
+    async def stream() -> str:
+        # the plugin's count falls below the kickoff's: the stock wait times out
+        set_mock_value(cam.hdf.num_captured, 3)
         await cam.kickoff()
+        set_mock_value(cam.hdf.num_captured, 2)
         with pytest.raises(GeecsTriggerTimeoutError) as info:
             await cam.complete()
         return str(info.value)
 
-    _run(RE, lambda: cam.prepare(_bounded(2, exposure_timeout=0.2)))
-    text = _run(RE, lambda: batch())
+    _run(RE, lambda: cam.prepare(_fly(exposure_timeout=0.2)))
+    text = _run(RE, lambda: stream())
     assert "UC_TestCam: the file plugin counted no frame for" in text
     assert text.endswith(f" — file plugin uc_testcam-hdf: {refusal}")
     # Nothing to say: the old wording, unchanged.
     set_mock_value(cam.hdf.write_message, "")
-    _run(RE, lambda: cam.prepare(_bounded(2, exposure_timeout=0.2)))
-    assert _run(RE, lambda: batch()).endswith("while the box ran")
+    _run(RE, lambda: cam.prepare(_fly(exposure_timeout=0.2)))
+    assert _run(RE, lambda: stream()).endswith("while the box ran")
     _run(RE, lambda: cam.unstage())
 
 
@@ -539,12 +556,12 @@ def test_a_detector_built_without_plugins_is_not_plugin_backed(
     connect_mock(RE, ict)
     assert ict._hdf_ios == []
     assert not ict.plugin_backed
-    # ... and a batch on it is refused before anything moves.
+    # ... and a stream of it is refused before anything moves.
     from geecs_bluesky.exceptions import GeecsConfigurationError
 
     _run(RE, lambda: ict.stage())
     with pytest.raises(GeecsConfigurationError, match="no file plugin"):
-        _run(RE, lambda: ict.prepare(_bounded(2)))
+        _run(RE, lambda: ict.prepare(_fly()))
     _run(RE, lambda: ict.unstage())
 
 
@@ -610,7 +627,7 @@ def test_file_plugin_hosts_reads_the_config_keys(tmp_path: Path) -> None:
 
 
 # ------------------------------------------------------------- phase 2b
-def _batch_camera(
+def _stream_camera(
     RE: RunEngine, tmp_path: Path, **kwargs
 ) -> tuple[GeecsDetector, list[int]]:
     cam = _camera(RE, tmp_path, **kwargs)
@@ -628,32 +645,28 @@ def test_fly_mode_counts_and_skips_the_stamp_wait(
     RE: RunEngine, tmp_path: Path
 ) -> None:
     """kickoff → fly; complete is done on the count alone; trigger leaves fly mode."""
-    cam, rewinds = _batch_camera(RE, tmp_path)
+    cam, rewinds = _stream_camera(RE, tmp_path)
     _run(RE, lambda: cam.stage())
-    _run(RE, lambda: cam.prepare(_bounded(3)))
-    # a bounded fly prepare describes the stream only: no per-event scalars
+    _run(RE, lambda: cam.prepare(_fly()))
+    # a fly prepare describes the stream only: no per-event scalars
     described = _run(RE, lambda: cam.describe())
     assert "uc_testcam" in described and "uc_testcam-meancounts" not in described
 
-    async def batch():
+    async def stream():
         assert not cam._acquire.fly
         await cam.kickoff()
         assert cam._acquire.fly
-        status = cam.complete()
-        for n in (1, 2):
+        for n in (1, 2, 3):
             await asyncio.sleep(0.02)
             set_mock_value(cam.hdf.num_captured, n)
-        await asyncio.sleep(0.05)
-        assert not status.done
-        set_mock_value(cam.hdf.num_captured, 3)
-        await status  # no stamp advanced: the count is the completion
+        await cam.complete()  # no stamp advanced: the count is the completion
         return [doc async for doc in cam.collect_asset_docs()]
 
-    docs = _run(RE, lambda: batch())
+    docs = _run(RE, lambda: stream())
     assert rewinds == []
     datum = next(d for n, d in docs if n == "stream_datum")
     assert datum["indices"] == {"start": 0, "stop": 3}
-    # a strict prepare after the batch: the context is rebuilt with the
+    # a strict prepare after the stream: the context is rebuilt with the
     # readables, and trigger leaves fly mode
     _run(RE, lambda: cam.prepare(STRICT_TRIGGER_INFO))
     assert "uc_testcam-meancounts" in _run(RE, lambda: cam.describe())
@@ -670,22 +683,6 @@ def test_fly_mode_counts_and_skips_the_stamp_wait(
     _run(RE, lambda: cam.unstage())
 
 
-def test_batch_count_timeout_is_the_geecs_error(RE: RunEngine, tmp_path: Path) -> None:
-    cam, _ = _batch_camera(RE, tmp_path)
-    _run(RE, lambda: cam.stage())
-    _run(RE, lambda: cam.prepare(_bounded(2, exposure_timeout=0.2)))
-
-    async def scenario():
-        await cam.kickoff()
-        with pytest.raises(
-            GeecsTriggerTimeoutError, match="UC_TestCam.*counted no frame"
-        ):
-            await cam.complete()
-
-    _run(RE, lambda: scenario())
-    _run(RE, lambda: cam.unstage())
-
-
 def test_fly_prepare_without_a_plugin_is_run_long_native_saving_or_refused(  # noqa: PLR0915
     RE: RunEngine, tmp_path: Path
 ) -> None:
@@ -694,8 +691,8 @@ def test_fly_prepare_without_a_plugin_is_run_long_native_saving_or_refused(  # n
     The 2026-09-25 ruling — a device without a file plugin is a streamed
     device whose files are its record.  Its data path in that prepare is
     the native logic alone (the save-path column, no scalars: those its
-    stamp stream reads); a *bounded* batch is refused (nothing of it can
-    count), and so is a fly prepare on a device with neither a plugin nor
+    stamp stream reads); a *bounded* batch is refused on every device,
+    a plugin camera included, and so is a fly prepare on a device with neither a plugin nor
     saving controls.  A plugin camera's native saving stays off in every
     fly prepare.
     """
@@ -714,8 +711,8 @@ def test_fly_prepare_without_a_plugin_is_run_long_native_saving_or_refused(  # n
     )
     connect_mock(RE, native)
     _run(RE, lambda: native.stage())
-    with pytest.raises(GeecsConfigurationError, match="cannot count a batch of 2"):
-        _run(RE, lambda: native.prepare(_bounded(2)))
+    with pytest.raises(GeecsConfigurationError, match="no counted batch of 2"):
+        _run(RE, lambda: native.prepare(_fly(2)))
     assert _run(RE, lambda: native.save.get_value()) == "off"
     _run(RE, lambda: native.prepare(UNBOUNDED_TRIGGER_INFO))
     assert _run(RE, lambda: native.save.get_value()) == "on"
@@ -746,8 +743,6 @@ def test_fly_prepare_without_a_plugin_is_run_long_native_saving_or_refused(  # n
     _run(RE, lambda: ict.stage())
     with pytest.raises(GeecsConfigurationError, match="no LabVIEW saving controls"):
         _run(RE, lambda: ict.prepare(UNBOUNDED_TRIGGER_INFO))
-    with pytest.raises(GeecsConfigurationError, match="no LabVIEW saving controls"):
-        _run(RE, lambda: ict.prepare(_bounded(2)))
     _run(RE, lambda: ict.unstage())
 
     provider = StaticPathProvider(
@@ -772,12 +767,11 @@ def test_fly_prepare_without_a_plugin_is_run_long_native_saving_or_refused(  # n
         _run(RE, lambda: both.save.get_value()) == "off"
     )  # native saving not switched on
     _run(RE, lambda: both.unstage())
-    # a bounded fly prepare of ONE is a fly prepare too: the type says so,
-    # not the event count
+    # a counted batch, even of one, is refused before the plugin is armed
     _run(RE, lambda: both.stage())
-    _run(RE, lambda: both.prepare(_bounded(1)))
-    assert _run(RE, lambda: both.save.get_value()) == "off"
-    assert "uc_both-meancounts" not in _run(RE, lambda: both.describe())
+    with pytest.raises(GeecsConfigurationError, match="no counted batch of 1"):
+        _run(RE, lambda: both.prepare(_fly(1)))
+    assert _run(RE, lambda: both.hdf.capture.get_value()) is False
     _run(RE, lambda: both.unstage())
     # a strict shot on the same camera switches native saving on
     _run(RE, lambda: both.stage())

@@ -42,7 +42,6 @@ from geecs_schemas.scan_type import SCAN_TYPES_FOLDER
 from geecs_schemas.scan_variables import SCAN_VARIABLES_FILENAME, SCAN_VARIABLES_FOLDER
 from geecs_schemas.screens import SCREENS_DIRNAME
 from geecs_schemas.setup import SETUPS_FOLDER
-from geecs_schemas.shot_offsets import SHOT_OFFSETS_FILENAME
 from geecs_schemas.trigger_profile import TRIGGER_PROFILES_FOLDER
 
 #: The configs repo's two document roots: ``experiment`` is one experiment's
@@ -169,7 +168,6 @@ KIND_STORAGE: dict[str, KindStorage] = {
     "interlocks": _experiment(INTERLOCKS_FOLDER),
     "derived_channels": _experiment(GATEWAY_CONFIG_FOLDER, DERIVED_CHANNELS_FILENAME),
     "archive_policy": _experiment(ARCHIVER_CONFIG_FOLDER, ARCHIVE_POLICY_FILENAME),
-    "shot_offsets": _experiment("", SHOT_OFFSETS_FILENAME),
     "native_devices": _experiment("", NATIVE_DEVICES_FILENAME),
     "panel_devices": _experiment("", PANEL_DEVICES_FILENAME),
     "operator_policy": _experiment("", OPERATOR_POLICY_FILENAME),

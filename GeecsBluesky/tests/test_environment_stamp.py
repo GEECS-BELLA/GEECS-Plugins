@@ -128,10 +128,8 @@ def test_environment_inputs_digest_the_open_time_files_only(tmp_path: Path) -> N
     inputs = resolver.environment_inputs()
     assert sorted(inputs) == ["experiment_defaults.yaml#trigger_profile", f"{P}Normal.yaml"]  # fmt: skip
     (root / "shot_control_configurations" / "Normal.yaml").write_text("a: 2\n")
-    (root / "shot_offsets.yaml").write_text("devices: {}\n")
     after = resolver.environment_inputs()
     assert after[f"{P}Normal.yaml"] != inputs[f"{P}Normal.yaml"]
-    assert "shot_offsets.yaml" in after
 
 
 def test_the_panel_file_is_an_open_time_input_of_every_scan(tmp_path: Path) -> None:

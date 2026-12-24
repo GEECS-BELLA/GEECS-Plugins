@@ -18,25 +18,12 @@ from __future__ import annotations
 #: The registered plans that are not scans: a queue item naming one opens
 #: no run and claims no scan number, so a preset cannot name them
 #: (``qs_client.presets.PRESET_PLAN_NAMES``).  ``mv`` and ``apply_setup``
-#: take no detector list; the calibration plans take one but no positions
-#: and write no data; ``release_scan_mode`` ends GEECS scan mode on the
+#: take no detector list; ``release_scan_mode`` ends GEECS scan mode on the
 #: devices of a run that never ended it (a halt skips the finalizers).
 NON_SCAN_PLAN_NAMES: tuple[str, ...] = (
     "mv",
     "apply_setup",
-    "measure_shot_offsets",
-    "check_shot_sync",
     "release_scan_mode",
-)
-
-#: The once-run shot-offset plans: the
-#: calibration that measures each device's edge-to-stamp latency, and the
-#: preflight that says whether the stored measurement still holds.  Named
-#: apart because both drive the trigger box OFF and cost at least the
-#: longest device timeout — never a step inside a scan.
-CALIBRATION_PLAN_NAMES: tuple[str, ...] = (
-    "measure_shot_offsets",
-    "check_shot_sync",
 )
 
 #: Native scan plans that open runs but have no stock Bluesky counterpart.
@@ -85,7 +72,6 @@ __all__ = [
     "ACQUISITION_MODES",
     "RETIRED_ACQUISITION_MODES",
     "acquisition_refusal",
-    "CALIBRATION_PLAN_NAMES",
     "GEECS_PLAN_NAMES",
     "NON_SCAN_PLAN_NAMES",
     "NATIVE_SCAN_PLAN_NAMES",

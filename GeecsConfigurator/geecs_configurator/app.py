@@ -5,7 +5,7 @@ repository's live checkout: a document is served after a fetch and
 fast-forward under the repository's lock (the etag the editor holds is of
 the current base; an unreachable origin or a busy lock serves the last
 accepted main within seconds and says so in ``X-Configs-Stale``), ``PUT /api/documents/...`` saves
-(``save.py``), and a timer reconciles the inbox. Every experiment stays
+(``save.py``), and a timer fetches main. Every experiment stays
 browsable; a document at a path this box does not own (``ownership.py``) is
 served ``read_only`` and its save is the 403. Off, the service is
 read-only and the save route answers 405. The API answers CORS for the
@@ -33,7 +33,7 @@ from geecs_web_theme.web import ForwardedPrefixMiddleware, RevalidatingStaticFil
 
 import httpx
 
-from geecs_configurator import blank, form_hints, inbox, setup_check, setups
+from geecs_configurator import blank, form_hints, setup_check, setups
 from geecs_configurator.apply import (
     Archiver,
     DryRun,
@@ -97,17 +97,12 @@ def create_app(settings: Settings, pull_requests: PullRequests | None = None, *,
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """With the commit path on: set the repository up and run the timer (inbox, fetch) until shutdown."""
+    """With the commit path on: set the repository up and run the timer (fetch, applies) until shutdown."""
     commit: CommitPath | None = app.state.commit
     stop = threading.Event()
     if commit is not None:
         commit.start()  # the repository, through the gate to main; the share caught up
-        inbox.prepare(commit.repo, commit.inbox_experiments())
-        if (
-            app.state.settings.reconcile_seconds > 0
-            or app.state.settings.fetch_seconds > 0
-            or app.state.settings.apply_seconds > 0
-        ):
+        if app.state.settings.fetch_seconds > 0 or app.state.settings.apply_seconds > 0:
             threading.Thread(target=commit.run, args=(stop,), name="configurator-timer", daemon=True).start()  # fmt: skip
     try:
         yield
@@ -118,11 +113,6 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             commit.wait_share(timeout=10)
 
 
-def reconcile(app: FastAPI) -> list[inbox.Published]:
-    """Publish what waits in the inbox (nothing to do, and no git, when it is empty)."""
-    return app.state.commit.reconcile()
-
-
 #: The serve path's bounds: how long a read waits for the lock, how long its fetch may take, and how
 #: recent a fetch makes another unnecessary (seconds). A read never waits on the network for long:
 #: past these it serves the last accepted main and says so.
@@ -130,12 +120,7 @@ SERVE_WAIT_S, SERVE_FETCH_S, FRESH_S = 5.0, 10.0, 2.0
 
 
 def _refresh(repo: ConfigsRepository) -> str | None:
-    """Under the lock: fetch (bounded, skipped when recent) and fast-forward the live checkout; why it is stale, or ``None``.
-
-    The inbox is not published here: its push takes the full git timeout,
-    and a read must not; the timer and the save publish it. The live
-    checkout never holds the inbox's files, so a fetch first is harmless.
-    """
+    """Under the lock: fetch (bounded, skipped when recent) and fast-forward the live checkout; why it is stale, or ``None``."""
     try:
         if time.monotonic() - repo.fetched_at > FRESH_S:
             repo.sync(timeout=SERVE_FETCH_S)
@@ -402,7 +387,6 @@ def save_document(request: Request, kind: str, doc_id: str, body: SaveRequest, e
         return JSONResponse({"detail": {"reason": f"the {check.by}'s dry run refused the draft: {check.refusal}", "dry_run": check.model_dump()}}, status_code=422)  # fmt: skip
     if request.app.state.commit.settling.is_set():  # a pass began during the dry run
         return _busy()
-    _reconcile_quietly(request.app)
     try:
         saved = _answer(lambda: save(_store(request), repo, request.app.state.pull_requests, _file_kind(kind), experiment, doc_id, body, email=request.app.state.settings.committer_email, ownership=request.app.state.commit.ownership))  # fmt: skip
     except Refused as exc:
@@ -414,10 +398,6 @@ def save_document(request: Request, kind: str, doc_id: str, body: SaveRequest, e
     elif check.questions:
         saved.notes.append("the dry run asked: " + "; ".join(q.get("title", "") for q in check.questions))  # fmt: skip
     request.app.state.commit.saved(kind, saved)
-    if saved.outcome != "nothing to do":
-        inbox.reset_backoff(
-            repo
-        )  # origin answered: a waiting measurement need not wait out its backoff
     return _served(saved)
 
 
@@ -473,14 +453,6 @@ def delete_document(request: Request, kind: str, doc_id: str, body: DeleteReques
 def _busy() -> JSONResponse:
     """A save while an apply pass holds the repository: answered at once (nothing saved), never kept waiting."""
     return JSONResponse({"detail": "the configurator is applying a committed change (the worker reopens); nothing was saved: save again in a minute"}, status_code=503, headers={"Retry-After": "60"})  # fmt: skip
-
-
-def _reconcile_quietly(app: FastAPI) -> None:
-    """The inbox goes first, before the save's fetch; its failure is the inbox's, not the save's."""
-    try:
-        reconcile(app)
-    except (GitError, OSError) as exc:
-        logger.warning("the inbox reconcile before a save failed: %s", exc)
 
 
 class ValidateOut(Report):

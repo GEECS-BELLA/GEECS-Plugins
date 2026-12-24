@@ -186,7 +186,7 @@ axes:
   #   positions: {values: [1.5, 2.0, 2.5]}
 capture:
   shots_per_step: 10
-  acquisition: free_run
+  acquisition: strict
   save_sets: [undulator_baseline, aux_diagnostics]  # unioned; a bare string also works
   trigger_profile: htu_shot_control
 description: "jet z scan with probe"
@@ -228,7 +228,7 @@ How shots are taken and what gets recorded — the capture concern.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `shots_per_step` | `int` | no | 1 | How many shots to take at each scan position / grid point (or in total for a noscan). |
-| `acquisition` | `AcquisitionMode` | no | 'strict' | 'strict' fires shot by shot and guarantees every device is in every row; 'free_run' lets the trigger run at the machine rate and matches devices up by timestamp. |
+| `acquisition` | `AcquisitionMode` | no | 'strict' | 'strict' fires shot by shot and guarantees every device is in every row. |
 | `save_sets` | `list[str]` | no | empty | Names of the save sets — reusable named device groups — recorded for this scan; devices are unioned across them. Each names the devices that get guarantees (completeness, dialogs, images, rituals). A bare string is accepted and stored as a one-element list. Empty means no required devices beyond scan bookkeeping. |
 | `background_telemetry` | `bool (optional)` | no | None | Also log every other live experiment device as best-effort snapshot columns — the variables the GEECS experiment database marks for scan logging (MySQL table expt_device_variable, get='yes') — read from the gateway's always-on monitor cache: read-only and never waited on, so it cannot slow or stall the scan; dead devices are dropped with a log line, never a dialog or abort. Leave unset to inherit the experiment default; set true/false to override for this scan. |
 | `trigger_profile` | `str (optional)` | no | None | Name of the trigger profile that drives the shot trigger. Unset means the scan does not manage the trigger. |
@@ -286,7 +286,7 @@ The device writes that drive the machine through its trigger states.
 | `name` | `str` | yes | — | The name scans use to refer to this trigger profile. |
 | `states` | `dict[TriggerState, list[TriggerWrite]]` | no | empty | For each trigger state, the writes that put the machine into it, applied in order from top to bottom. A transition may write several devices. Omit a device variable from a state to leave it untouched. |
 | `description` | `str` | no | '' | Optional note about what setup this profile is for. |
-| `use_scan_mode` | `bool` | no | False | Run scans under this profile in GEECS scan mode, as Master Control drives the devices: the worker announces the scan to the experiment's devices (ScanStart), pushes each shot's save path to them before the fire, and ends the scan (ScanEnd) when the run closes. A device then acquires once per announced shot, saves shot-numbered files and applies its own database start/end values. Off by default. Strict acquisition only: a fly run and the calibration plans refuse such a profile. A profile with this flag and no writes at all is the box-less case — the shot message is the only trigger. |
+| `use_scan_mode` | `bool` | no | False | Run scans under this profile in GEECS scan mode, as Master Control drives the devices: the worker announces the scan to the experiment's devices (ScanStart), pushes each shot's save path to them before the fire, and ends the scan (ScanEnd) when the run closes. A device then acquires once per announced shot, saves shot-numbered files and applies its own database start/end values. Off by default. Strict acquisition only: a fly run refuses such a profile. A profile with this flag and no writes at all is the box-less case — the shot message is the only trigger. |
 | `shot_gate` | `ShotGateSpec (optional)` | no | None | A permission-to-fire service the worker waits on before every shot: a 'safe' received after the previous shot permits the next; unreachable or not safe holds it, and a long hold pauses the scan. Leave empty for no gate. |
 
 Example:
@@ -590,60 +590,6 @@ A sampling rule for the PVs matching one glob.
 | `match` | `str` | yes | — | fnmatch glob over the full lowercase PV name. |
 | `sampling_period` | `float (optional)` | no | None | Sampling period in seconds (the appliance's samplingperiod). |
 | `sampling_method` | `'MONITOR' \| 'SCAN' (optional)` | no | None | MONITOR (store every change the appliance is sent; the period only sizes its buffer) or SCAN (store the latest value once per period). |
-
-## `shot_offsets`
-
-Tier: `operator` · File: `scanner_configs/experiments/<experiment>/shot_offsets.yaml`
-
-### ShotOffsets
-
-The experiment's measured per-device drain offsets.
-
-| Field | Type | Required | Default | What it does |
-|---|---|---|---|---|
-| `schema_version` | `int` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
-| `reference` | `str` | yes | — | The ophyd object name of the device the offsets are measured against — the one that stamped first. Its own offset_s is 0.0. Only differences matter, so which device this is carries no meaning beyond anchoring the numbers. |
-| `devices` | `dict[str, DeviceOffset]` | no | empty | Ophyd object name (e.g. 'uc_amp3_ir_input') → that device's measured offset. A device absent from this mapping keeps the 0.0 default, which is correct only if it really stamps with the reference. |
-| `measured_at` | `str (optional)` | no | None | ISO-8601 timestamp of the measurement, with offset. Informational, but the thing to look at when a join goes wrong: a calibration older than the last camera or server change is suspect. |
-| `trigger_profile` | `str (optional)` | no | None | Trigger profile the measurement fired through. Recorded because a profile that drives a different trigger box would measure different latencies. |
-| `trigger_rate_hz` | `float (optional)` | no | None | Rep rate the measurement was taken at, Hz. Load-bearing provenance, not decoration: a camera that pipelines — exposing the next frame while draining the last — has a rate-DEPENDENT offset. Measured on HTU 2026-09-12: an un-ROI'd camera's offset shifted 11.3 ms between 1 Hz and 5 Hz while an ROI'd one moved 0.2 ms. Calibrate at the rate you intend to run at, and compare this field against it before trusting the numbers. |
-| `description` | `str` | no | '' | Optional note about this measurement. |
-
-Example:
-
-```yaml
-schema_version: 1
-# Written by the measure_shot_offsets calibration plan, not by hand.
-reference: uc_amp3_ir_input   # stamped first; its own offset is 0.0 by definition
-devices:
-  uc_amp3_ir_input:
-    offset_s: 0.0             # seconds after the reference that this device stamps
-    scatter_s: 0.004          # peak-to-peak over the shots (host clock dither)
-    shots: 10                 # complete shots that contributed to the mean
-    geecs_device: UC_Amp3_IR_input
-  uc_amp4_ir_input:
-    offset_s: 0.036
-    scatter_s: 0.009
-    shots: 10
-    geecs_device: UC_Amp4_IR_input
-measured_at: "2026-09-13T18:22:04-07:00"
-trigger_profile: HTU-LaserOFF
-description: "after the Amp4 server rebuild"
-# Only DIFFERENCES matter: the join subtracts each device's offset from its
-# stamp before matching frames to rows, so adding a constant to every entry
-# changes nothing. A device absent here keeps 0.0.
-```
-
-### DeviceOffset
-
-One device's measured edge-to-stamp latency, relative to the reference.
-
-| Field | Type | Required | Default | What it does |
-|---|---|---|---|---|
-| `offset_s` | `float` | yes | — | Seconds after the reference device that this device stamps the same shot — the mean over the shots that contributed. The reference device's own value is 0.0. Subtracted from this device's acq_timestamp before frames are matched to shot rows. |
-| `scatter_s` | `float` | no | 0.0 | Peak-to-peak spread of this device's per-shot offset across the measurement, seconds. Expect up to ~10 ms from ordinary host clock dither; markedly more than the other devices in the set means this machine's timekeeping is worth looking at. |
-| `shots` | `int` | no | 1 | How many complete shots were averaged into this offset. A shot counts only when every device in the set delivered, so this is the same for every device of one measurement; shots that some device missed were discarded and retaken, and appear only in the calibration plan's log. |
-| `geecs_device` | `str` | no | '' | GEECS device name this offset was measured for, e.g. 'UC_Amp3_IR_input'. Informational: the mapping key is the ophyd object name the runtime uses. |
 
 ## `native_devices`
 

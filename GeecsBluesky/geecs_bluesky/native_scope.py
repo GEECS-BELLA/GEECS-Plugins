@@ -27,7 +27,6 @@ NOT_SCAN_MODE = (
     "ScanStart, and a box-less profile fires no edge)"
 )
 NOT_OPTIMIZE = "not in optimize (its live frames are matched on gateway PVs)"
-NOT_CALIBRATION = "not in a shot-offset calibration (it reads GEECS stamps)"
 
 
 def native_refusal(names: Iterable[str], why: str) -> str:
@@ -49,7 +48,6 @@ def free_run_refusal(names: Iterable[str]) -> str:
 
 
 __all__ = [
-    "NOT_CALIBRATION",
     "NOT_OPTIMIZE",
     "NOT_SCAN_MODE",
     "free_run_refusal",

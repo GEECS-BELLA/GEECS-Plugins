@@ -31,7 +31,7 @@ from tests.test_strict_plans import WRITES, FakeBox, _camera, _plugin_camera
 STRICT_ONLY = (
     "ADTEST_CAM1: native EPICS detectors run in strict and fly scans only for now"
 )
-#: The strict states plus OFF (the calibration's bracket).
+#: The strict states plus OFF.
 STATES = {
     **WRITES.states,
     "OFF": [("DG", "Trigger.Source", "off")],
@@ -89,16 +89,6 @@ def test_a_scan_mode_profile_is_refused_before_the_preflight(
     native, _ = _native_camera(RE, tmp_path)
     count = bind_plans(_profiles(RE, box, states=states, use_scan_mode=True))["count"]
     _refused(RE, box, count([native], 2), "not under a scan-mode profile")
-
-
-@pytest.mark.parametrize("name", ["measure_shot_offsets", "check_shot_sync"])
-def test_the_calibration_plans_refuse_a_native_camera(
-    RE: RunEngine, box: FakeBox, tmp_path: Path, name: str
-) -> None:
-    native, _ = _native_camera(RE, tmp_path)
-    other = _camera(RE, box, "UC_Other")
-    plan = bind_plans(_profiles(RE, box))[name]
-    _refused(RE, box, plan([native, other]), "not in a shot-offset calibration")
 
 
 def test_optimize_refuses_a_native_camera_before_reading_its_config(

@@ -53,7 +53,6 @@
         <a href="#queue">Queue</a>
         <a href="#devices">Devices</a>
         {% if control_room %}<a href="{{ control_room }}/setups" target="_blank" rel="noopener" title="Setups are applied from the Control Room's setups page">Setups ↗</a>{% endif %}
-        <a href="#calib">Calibration</a>
       </nav>
     </div>
     <div>
@@ -300,7 +299,7 @@
       </footer>
     </section>
 
-    {# =================== DEVICES / ACTIONS / CALIBRATION =================== #}
+    {# =================== DEVICES =================== #}
     <div class="grid trio">
 
       <section id="devices" class="panel" aria-labelledby="d-h">
@@ -325,36 +324,7 @@
         <footer class="eyebrow">readback = what the device reports over the gateway, not the setpoint · the request stores the canonical Device:Variable</footer>
       </section>
 
-      <section id="calib" class="panel" aria-labelledby="c-h">
-        <header>
-          <span class="eyebrow" id="c-h">calibration</span>
-          <span class="chip" data-state="unknown" id="cal-chip">—</span>
-        </header>
-        <div class="body">
-          <div class="grid tight">
-            <div class="live" title="What the file in the configs tree says — the worker seeds offsets when its environment opens"><span class="k">shot offsets · file</span><span class="v" id="cal-devices">—</span><span class="age" id="cal-when"></span></div>
-            <div class="live"><span class="k">max offset</span><span class="v" id="cal-max">—</span><span class="age" id="cal-max-dev"></span></div>
-          </div>
-          <div class="fields">
-            <div class="field"><label for="cal-shots">shots to average</label><input id="cal-shots" type="number" min="1" step="1" value="10"></div>
-            <div class="field"><label for="cal-write">store the result</label><select id="cal-write"><option value="">report only</option><option value="1">write shot_offsets.yaml</option></select></div>
-          </div>
-          <p class="dim note" id="cal-set">Over the devices in the New scan table.</p>
-        </div>
-        <footer>
-          <div class="row">
-            <span class="dim note">Box OFF, no run opened. Check costs no shot.</span>
-            <span class="spacer"></span>
-            <button class="btn sm" type="button" id="cal-check" disabled>Check sync</button>
-            <button class="btn sm" type="button" data-dialog-open="dlg-measure" id="cal-measure" disabled>Measure offsets…</button>
-          </div>
-        </footer>
-      </section>
-
-    </div>
-
-    {# =================== SCAN LOG LIST =================== #}
-    <div class="grid trio thirds">
+      {# =================== SCAN LOG LIST =================== #}
 
       <section id="scanlog-list" class="panel" aria-labelledby="sl-h">
         <header>
@@ -509,14 +479,6 @@
     <h4 id="dlg-pending-title">An item is already waiting</h4>
     <p id="dlg-pending-text">Replacing clears every waiting item, then queues this scan. Add to Queue appends instead.</p>
     <div class="row end"><button class="btn" type="button" data-dialog-close autofocus>Keep it</button><button class="btn primary" type="button" id="do-replace">Replace and queue</button></div>
-  </div>
-</dialog>
-
-<dialog id="dlg-measure" aria-labelledby="dlg-measure-title">
-  <div class="body">
-    <h4 id="dlg-measure-title">Measure shot offsets?</h4>
-    <p id="dlg-measure-text">Drives the trigger box OFF, waits the set quiet, fires single shots and reads every device's timestamp.</p>
-    <div class="row end"><button class="btn" type="button" data-dialog-close autofocus>Not now</button><button class="btn primary" type="button" id="do-measure">Measure</button></div>
   </div>
 </dialog>
 

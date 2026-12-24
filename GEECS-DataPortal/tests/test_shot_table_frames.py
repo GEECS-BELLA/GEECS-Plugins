@@ -151,7 +151,7 @@ def test_a_strict_runs_lazy_build_that_raises_leaves_its_rows_serving(folder, ca
 
 
 def test_a_strict_runs_per_shot_stream_is_served_through_the_shot_table(folder):
-    """A non-essential camera: no column in ``primary``, so no ordinal either."""
+    """An optional camera: no column in ``primary``, so no ordinal either."""
     rows = pd.DataFrame({"u_clock-acq_timestamp": _CLOCK})
     streams = {
         "primary": {"internal": rows},

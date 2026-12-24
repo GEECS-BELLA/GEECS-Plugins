@@ -454,7 +454,7 @@ var S = {}, composer = {load(v) {this.v = v;}, value() {return this.v;}};
 function setMode(mode) {S.mode = mode;}
 function setAcq(acq) {S.acq = acq;}
 function setSelect(id, value) {$(id).value = value;}
-function noDevicesNote() {} function recalc() {} function renderCalibration() {}
+function noDevicesNote() {} function recalc() {}
 function tableDevices() {return [];}
 """
         + functions
@@ -532,7 +532,7 @@ var S = {}, composer = {load(v) {this.v = v;}, value() {return this.v;}, reset()
 function setMode(mode) {S.mode = mode;}
 function setAcq(acq) {S.acq = acq;}
 function setSelect(id, value) {$(id).value = value;}
-function noDevicesNote() {} function recalc() {} function renderCalibration() {}
+function noDevicesNote() {} function recalc() {}
 function tableDevices() {return [];}
 """
         + functions
@@ -587,7 +587,7 @@ const $=id=>root.querySelector('#'+id);
 var S={status:{connected:true,re_state:'idle'},formable:true}, valid=false;
 function setMode(mode) {S.mode=mode;} function setAcq(acq) {S.acq=acq;}
 function setSelect(id,v) {$(id).value=v;} function setInvalid() {} function fmtSecs() {return '';}
-function noDevicesNote() {} function renderCalibration() {} function showError() {}
+function noDevicesNote() {} function showError() {}
 function deviceRow(name) {const row=new Element('tr');row.textContent=name;return row;}
 const composer=window.GEECS_SWEEP.create(root,()=>Promise.resolve(sample),recalc);
 let cases=[];

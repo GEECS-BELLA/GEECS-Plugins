@@ -7,7 +7,6 @@ Layout under the state directory::
     live/       the live checkout: a detached worktree at an accepted commit of
                 main, the configs root every Linux service reads
     staging/    one throwaway worktree per edit, removed when the edit ends
-    inbox/      the worker's write root (shot offsets), see ``inbox.py``
 
 The bare repository's own ``refs/heads/<branch>`` is the **accepted** main:
 the commit the live checkout is at. The share's clone fast-forwards from it
@@ -182,7 +181,6 @@ class ConfigsRepository:
         self.bare = self.state_dir / "repo.git"
         self.live = self.state_dir / "live"
         self.staging_dir = self.state_dir / "staging"
-        self.inbox = self.state_dir / "inbox"
         self.lock = threading.RLock()
         self.share_lock = threading.Lock()
         #: ``time.monotonic()`` of the last fetch that answered (0: none yet).
@@ -258,7 +256,6 @@ class ConfigsRepository:
             for stale in self.staging_dir.iterdir():
                 self._remove_worktree(stale)
             self.git("worktree", "prune")
-            self.inbox.mkdir(exist_ok=True)
 
     # ------------------------------------------------------------ the live
 
@@ -440,13 +437,13 @@ class ConfigsRepository:
         author: Identity,
         message: str,
         base: str,
-        on_moved: Callable[[str, str], None] | None = None,
+        on_moved: Callable[[str, str], None],
     ) -> str | None:
         """Commit one file's new bytes on ``base`` and push it to main; the commit, or ``None`` for no change.
 
         ``on_moved(old, new)`` is called when the push races another commit
         that changed this file: the save passes one that raises
-        :class:`BaseMoved`; the inbox passes none, so the measurement wins.
+        :class:`BaseMoved`. One that returns lets this edit win.
         On success the live checkout is fast-forwarded (a failure there is
         logged, and the next sync catches up). :class:`PushFailed` when the
         push did not land; :class:`Vetoed` when the commit, on its base, is
@@ -486,7 +483,7 @@ class ConfigsRepository:
             self._catch_up()
             return sha
 
-    def _after_rejected(self, sha: str, base: str, rel: str, error: GitError, on_moved: Callable[[str, str], None] | None) -> str | None:  # fmt: skip
+    def _after_rejected(self, sha: str, base: str, rel: str, error: GitError, on_moved: Callable[[str, str], None]) -> str | None:  # fmt: skip
         """After a push reported failure: ``None`` if it landed after all, else the new base to try again on.
 
         :class:`PushFailed` when main did not move (a real failure) or was
@@ -506,9 +503,8 @@ class ConfigsRepository:
         if problems:  # never build on what is not applied
             raise Unaccepted(moved, problems)
         if self.file_changed(rel, base, moved):
-            if on_moved is not None:
-                self._catch_up()
-                on_moved(base, moved)
+            self._catch_up()
+            on_moved(base, moved)
             logger.warning("%s changed on main while it was being pushed; the new bytes win", rel)  # fmt: skip
         return moved
 
