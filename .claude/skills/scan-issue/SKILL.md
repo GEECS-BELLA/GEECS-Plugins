@@ -44,10 +44,12 @@ the first error, seconds before, or something set before the scan began:
   The preset's range or the limits are wrong, not the motor.
 - `<camera>-driver-acquire didn't match True`: that camera did not start. Its
   IOC's log at that time says why.
-- `NotConnectedError`, or `CANothing: <pv>` with a timeout: nobody served
-  that PV. `CANothing: <pv>: Channel write request failed` is another thing:
-  the PV was there and that one write failed, so look at the device and its
-  IOC at that moment.
+- `NotConnectedError`: nobody served that PV.
+- `CANothing: <pv>`: with a timeout, nobody served it, or a set was not
+  answered in time by a device that is there (a `set ... failed` line just
+  before says it was a set). With `Channel write request failed`, the PV was
+  there and that one write failed. For a set, look at the device and its IOC
+  at that moment.
 - A Python error from a `geecs_*` module (`KeyError`, `TypeError`): a bug.
   Read the function the traceback names before saying what it is.
 
