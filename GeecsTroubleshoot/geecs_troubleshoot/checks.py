@@ -520,18 +520,34 @@ async def ioc_faults(ctx: Context) -> list[Finding]:
     where, _, own = ctx.case.subject.name.partition("/")
     if where == SHARED:
         return []
-    found = []
+
+    async def told(exp: Experiment, name: str) -> list[Finding]:
+        try:
+            beat = (await ctx.reads.device(exp, name)).get("heartbeat")
+        except Unread:  # ``run`` says so
+            beat = None
+        if beat not in (None, "live"):  # the IOC is down: its own findings say it
+            return []
+        subject = Subject(kind="device", name=name, experiment=exp.id)
+        one = Context(ctx.case.model_copy(update={"subject": subject}), exp, ctx.reads, ctx.now)  # fmt: skip
+        return await run(one, (device_state, device_message))
+
+    bad = []
     for exp in ctx.reads.settings.experiments:
         try:
             registry = await ctx.reads.ioc_names(exp)
             rows = (await ctx.reads.roster(exp)).rows
         except Unread:  # ``ioc_devices`` says so
             continue
-        for row in [r for r in rows if r.bad and r.name in registry and (registry[r.name] or slug(r.name)) == own][:FAULTY]:  # fmt: skip
-            subject = Subject(kind="device", name=row.name, experiment=exp.id)
-            one = Context(ctx.case.model_copy(update={"subject": subject}), exp, ctx.reads, ctx.now)  # fmt: skip
-            said = await run(one, (device_state, device_message))
-            found += [f.model_copy(update={"text": f"{row.name}: {f.text}"}) for f in said]  # fmt: skip
+        bad += [(exp, r.name) for r in rows if r.bad and r.name in registry and (registry[r.name] or slug(r.name)) == own]  # fmt: skip
+    found: list[Finding] = []
+    said = await asyncio.gather(*(told(exp, name) for exp, name in bad[:FAULTY]))
+    for (_, name), findings in zip(bad, said):
+        # what the heartbeat says is the IOC's, and once is enough
+        beats = {f.text.partition(": ")[2] for f in found if f.check == "heartbeat"}
+        found += [f.model_copy(update={"text": f"{name}: {f.text}"}) for f in findings if f.check != "heartbeat" or f.text not in beats]  # fmt: skip
+    if found and (more := [name for _, name in bad[FAULTY:]]):
+        found.append(Finding(check="device_state", state="problem", text=f"Not looked at here, but with a fault too: {named(more)}"))  # fmt: skip
     return found
 
 
