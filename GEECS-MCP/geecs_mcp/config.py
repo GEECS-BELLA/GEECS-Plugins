@@ -1,4 +1,4 @@
-"""Where the three services are: ``config.ini`` ``[mcp]`` and nothing else.
+"""Where the services are: ``config.ini`` and nothing else.
 
 The server talks to the scanner (:8300), the Data Portal (:8200) and the
 logbook (:8400) and to nothing else; their addresses come from the fleet
@@ -13,6 +13,15 @@ contract file, ``~/.config/geecs_python_api/config.ini``, under ``[mcp]``::
 ``GEECS_SERVICES_HOST`` (ports are fleet constants).  An unset key leaves
 that service's verbs answering ``service_unreachable`` with a message
 naming the key — the server always starts (DESIGN.md §10).
+
+The read-only server (``--read-only``) also reads the Control Room, the
+archiver (its own ``[archiver] url``) and the IOC hosts::
+
+    [mcp]
+    control_room_url = http://<services host>:8700
+    [look]
+    inventory = <the facility repo>/ansible/inventory/hosts.yml
+    ssh_user  = <the account the IOC hosts know>
 """
 
 from __future__ import annotations
@@ -26,25 +35,34 @@ from typing import Optional
 CONFIG_PATH = Path("~/.config/geecs_python_api/config.ini")
 
 #: The services this server is a client of, and their ``[mcp]`` keys.
-SERVICES = ("scanner", "portal", "logbook")
-URL_KEYS = {name: f"{name}_url" for name in SERVICES}
+SERVICES = ("scanner", "portal", "logbook", "control_room", "archiver")
+URL_KEYS = {name: f"{name}_url" for name in SERVICES} | {"archiver": "url"}
+#: The section a service's key is in, where not ``[mcp]``.
+SECTIONS = {"archiver": "archiver"}
 
 _cache: dict[str, Optional[str]] = {}
 _lock = threading.Lock()
 
 
-def _read_urls() -> dict[str, Optional[str]]:
-    path = CONFIG_PATH.expanduser()
-    urls: dict[str, Optional[str]] = {name: None for name in SERVICES}
-    if not path.exists():
-        return urls
+def _parsed() -> configparser.ConfigParser:
     parser = configparser.ConfigParser()
     try:
-        parser.read(path)
+        parser.read(CONFIG_PATH.expanduser())  # a missing file reads as empty
     except (OSError, configparser.Error):
-        return urls
+        return configparser.ConfigParser()
+    return parser
+
+
+def look_setting(key: str) -> str:
+    """A key of ``[look]``; empty when unset."""
+    return _parsed().get("look", key, fallback="").strip()
+
+
+def _read_urls() -> dict[str, Optional[str]]:
+    parser = _parsed()
+    urls: dict[str, Optional[str]] = {}
     for name in SERVICES:
-        value = parser.get("mcp", URL_KEYS[name], fallback="").strip()
+        value = parser.get(SECTIONS.get(name, "mcp"), URL_KEYS[name], fallback="").strip()  # fmt: skip
         urls[name] = value.rstrip("/") or None
     return urls
 
