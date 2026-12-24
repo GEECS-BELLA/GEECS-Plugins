@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from typing import Optional
 
@@ -13,6 +14,8 @@ from geecs_troubleshoot.paths import PROBLEMS
 from geecs_troubleshoot.settings import Experiment
 
 TIMEOUT_S = 10.0
+#: The logbook may be on another machine, its clock a little behind.
+CLOCKS_APART = dt.timedelta(minutes=10)
 _WORDS = {"ok": "ok", "problem": "**problem**", "unknown": "not checked"}
 #: Another service's words are text here: no markdown, and no ``#tag`` the logbook would file the post under.
 _MARKS = re.compile(r"([\\`*_\[\]<>|~])")
@@ -89,12 +92,22 @@ class Logbook:
             raise NotPosted("the logbook's answer could not be read") from exc
 
     async def find(self, exp: Experiment, case: Case) -> Optional[str]:
-        """The id of this case's entry if an earlier try made one."""
-        month = f"{case.created_at.astimezone():%Y-%m}"
-        entries = await self._json("GET", f"{exp.logbook_url}/api/month/{month}/entries?tag=troubleshoot")  # fmt: skip
-        if not isinstance(entries, list):
-            raise NotPosted("the logbook's answer could not be read")
-        return next((e["entry_id"] for e in entries if f"Case {case.id}" in e.get("body_md", "")), None)  # fmt: skip
+        """The id of this case's entry if an earlier try made one, deleted since or not.
+
+        Read from the logbook's change feed, page by page to its end: its other
+        listings stop at a number of entries, so what they leave out may exist.
+        """
+        params = {"book": "ops", "since": (case.created_at - CLOCKS_APART).isoformat()}
+        while True:
+            page = await self._json("GET", f"{exp.logbook_url}/api/entries", params=params)  # fmt: skip
+            if not isinstance(page, dict) or not isinstance(page.get("entries"), list):
+                raise NotPosted("the logbook's answer could not be read")
+            for e in page["entries"]:
+                if f"Case {case.id}" in e.get("body_md", ""):
+                    return str(e["entry_id"])
+            if not (cursor := page.get("next_cursor")):
+                return None
+            params = {"book": "ops", "cursor": cursor}
 
     async def post(self, exp: Experiment, case: Case, browser_url: str = "") -> str:
         """Create the case's entry in the operations book, once: a create whose answer was lost is found, not repeated."""

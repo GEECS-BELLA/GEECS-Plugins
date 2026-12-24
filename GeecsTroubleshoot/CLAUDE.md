@@ -34,8 +34,9 @@ small: a subject, a problem, a list of checks.
 - **Say what the source says.** `iocs.json` knows a container runs, never that
   its IOC serves; a LabVIEW device's connection is all that is known of it.
 - **One case, one entry.** The case id is in the post, and an entry is looked
-  for before it is created, so a retry after a lost answer makes no second
-  one. The same report within `desk.SAME` opens the case there is.
+  for before it is created, in the logbook's change feed to its last page (its
+  month listing stops at 2,000), so a retry after a lost answer makes no
+  second one. The same report within `desk.SAME` opens the case there is.
 - **Other services' words are data.** `post.plain` escapes them (no markdown,
   no `#tag`); the pages set text, never markup.
 - **No free text from the operator** (the owner's ruling, 2026-12-23): the

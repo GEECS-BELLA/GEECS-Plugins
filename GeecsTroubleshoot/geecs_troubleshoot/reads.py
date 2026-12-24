@@ -194,8 +194,10 @@ class Reads:
                 kind = "camera"
             return Device(d["name"], word, d.get("family") or "", kind, up is False, up is None)  # fmt: skip
 
-        whole = body.get("complete") is not False
-        problem = "" if whole else body.get("detail") or "a part of the device list was not read"  # fmt: skip
+        # a device left out because its files disagree is in ``detail`` alone, the list "complete"
+        problem = body.get("detail") or ""
+        if body.get("complete") is False:
+            problem = problem or "a part of the device list was not read"
         return Roster([row(d) for d in body.get("devices") or []], problem)
 
     async def device(self, exp: Experiment, name: str) -> Answer:

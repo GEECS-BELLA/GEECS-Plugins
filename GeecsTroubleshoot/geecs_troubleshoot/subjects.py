@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 
 #: Finished scans offered, newest first.
 SCANS = 8
+#: Longer than a Control Room that is still reading at first; a hung mount must not hold up the page.
+LIST_TIMEOUT_S = 15.0
 
 # Any: the page's JSON.
 Listing = dict[str, Any]
@@ -78,7 +80,8 @@ class Subjects:
         settings = self._reads.settings
         parts = {f"devices {e.id}": self._devices(e) for e in settings.experiments}
         parts |= {"iocs": self._iocs(), "services": self._services()}
-        answers = await asyncio.gather(*parts.values(), return_exceptions=True)
+        # the read itself goes on, shared: the next listing has its answer
+        answers = await asyncio.gather(*(asyncio.wait_for(p, LIST_TIMEOUT_S) for p in parts.values()), return_exceptions=True)  # fmt: skip
         lists: Listing = {}
         old = []
         for key, answer in zip(parts, answers):
@@ -92,10 +95,13 @@ class Subjects:
             elif isinstance(answer, NotHere):
                 lists[key] = []
             else:
-                if not isinstance(answer, Unread):
+                late = isinstance(answer, TimeoutError)
+                if not late and not isinstance(answer, Unread):
                     logger.error("the list %s failed", key, exc_info=answer)
                 lists[key] = kept
-                old.append(str(answer) if isinstance(answer, Unread) else f"{key} could not be read")  # fmt: skip
+                why = "did not answer in time" if late else "could not be read"
+                what = "the IOC list" if key == "iocs" else f"the list of {key}"
+                old.append(str(answer) if isinstance(answer, Unread) else f"{what} {why}")  # fmt: skip
         if lists != self._kept:
             self._kept = lists
             self._write(lists)

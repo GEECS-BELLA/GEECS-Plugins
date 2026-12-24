@@ -13,6 +13,7 @@ from geecs_troubleshoot.reads import NotHere, Reads, Unread
 from geecs_troubleshoot.settings import Experiment, Settings
 
 Row = tuple[str, str, str]
+ROW_TIMEOUT_S = 25.0
 
 
 async def _logbook(reads: Reads, exp: Experiment) -> str:
@@ -64,9 +65,11 @@ async def _address(value: str) -> str:
 
 async def _row(name: str, read: Awaitable[str], lost: str) -> Row:
     try:
-        return "ok", name, await read
+        return "ok", name, await asyncio.wait_for(read, ROW_TIMEOUT_S)
     except NotHere as exc:
         return "not set", name, f"{exc}; without it: {lost}"
+    except TimeoutError:
+        return "FAILED", name, f"it did not answer in time; without it: {lost}"
     except Unread as exc:
         return "FAILED", name, f"{exc}; without it: {lost}"
 

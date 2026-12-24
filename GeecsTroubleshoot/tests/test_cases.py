@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
+import subprocess
 import time
+from pathlib import Path
 
 import httpx
 import pytest
 from conftest import CAMERA, LOGBOOK, OLD, PUMP, ROOM, SCANNER, finished, report
 from geecs_logbook.tags import parse_tags
+from geecs_web_theme.testing import node_available
 
 from geecs_troubleshoot import desk
 from geecs_troubleshoot.models import Case, Finding, Subject
 from geecs_troubleshoot.paths import PROBLEMS, STANDARD, checks_for
-from geecs_troubleshoot.post import body, tag
+from geecs_troubleshoot.post import Logbook, body, tag
 from geecs_troubleshoot.reads import GetOnly, Reads
 from geecs_troubleshoot.settings import Settings, SettingsError
 
@@ -392,6 +396,103 @@ def test_a_silent_logbook_is_tried_until_it_answers_a_refusal_for_a_day(facility
     open_.append(1)
     time.sleep(0.3)
     assert bool(client.get(f"/api/cases/{id}").json()["entry_id"]) is not refused
+
+
+def click(lists: dict, want: list, scans: tuple = (), **at: str) -> dict:
+    """Press the buttons ``want`` on the real page script; what the page needs still, its address and what it sent."""
+    here = Path(__file__).parent
+    done = subprocess.run(["node", here / "click_through.js", here.parent / "geecs_troubleshoot/static/report.js"], input=json.dumps({"lists": lists, "want": want, "scans": scans, "search": at.pop("search", ""), "at": at}), capture_output=True, text=True, timeout=20)  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+@pytest.mark.skipif(not node_available(), reason="node is not installed")
+@pytest.mark.parametrize(
+    "want",
+    [
+        [("kinds", "Device"), ("names", CAMERA), ("problems", "Error or alarm")],
+        [("kinds", "IOC or service"), ("names", "host1/lab-cam1"), ("problems", "I'm not sure")],
+        [("kinds", "Scanner"), ("problems", "I'm not sure")],
+    ],
+)  # fmt: skip
+def test_each_kind_can_be_clicked_through_and_is_taken(facility, serve, want):
+    client = serve()
+    lists = client.get("/api/subjects").json()
+    page = click(lists, want)
+    assert page["need"] == ""
+    assert client.post("/api/cases", json=page["sent"]).status_code == 201
+    kind, name = page["sent"]["subject"]["kind"], page["sent"]["subject"]["name"]
+    linked = click(lists, [], kind=kind, name=name, problem=page["sent"]["problem"])
+    assert linked["sent"]["subject"]["name"] == name
+
+
+@pytest.mark.skipif(not node_available(), reason="node is not installed")
+def test_a_link_keeps_the_experiment_of_two_devices_of_one_name(facility, serve):
+    lists = serve().get("/api/subjects").json()
+    lists["scanner"].append({"name": "two", "title": "Two"})
+    lists["device"].append(next(d for d in lists["device"] if d["name"] == CAMERA) | {"experiment": "two"})  # fmt: skip
+    page = click(lists, [], kind="device", name=CAMERA, problem="error", search="?of=two")  # fmt: skip
+    assert page["sent"]["subject"]["experiment"] == "two"
+    assert page["address"].endswith("?of=two")
+
+
+def test_a_device_left_out_of_a_complete_scanner_list_is_said(facility, serve):
+    rows = [{"name": n, "source": "native", "family": "ad_camera_chain", "connected": True} for n in (CAMERA, PUMP)]  # fmt: skip
+    whole = facility.answers[f"{SCANNER}/api/device-list"] = {"complete": True, "detail": "", "devices": rows}  # fmt: skip
+    client = serve(GEECS_TROUBLESHOOT_CONTROL_ROOM_URL=None)
+    client.get("/api/subjects")
+    whole |= {"devices": rows[:1], "detail": f"{PUMP}: its files disagree"}
+    client = serve(GEECS_TROUBLESHOOT_CONTROL_ROOM_URL=None)
+    lists = client.get("/api/subjects").json()
+    assert PUMP in [d["name"] for d in lists["device"]]
+    assert lists["old"] == [f"{PUMP}: its files disagree"]
+    found = texts(finished(client, report(client, "scanner", "lab", "wont-start").json()["id"]))  # fmt: skip
+    assert found["devices"][0] == "unknown" and "disagree" in found["devices"][1]
+
+
+def test_an_iocs_device_that_was_not_read_is_named_beside_one_that_was(facility, serve):  # fmt: skip
+    folder = facility.root / "configs/scanner_configs/experiments/Two"
+    folder.mkdir()
+    (folder / "panel_devices.yaml").write_text("schema_version: 1\ndevices:\n  Two_Pump: {family: ad_camera_chain, prefix: 'two:p:', ioc: lab-cam1}\n")  # fmt: skip
+    client = serve(GEECS_TROUBLESHOOT_LOGBOOKS=f"Lab={LOGBOOK},Two={LOGBOOK}")
+    case = finished(client, report(client, "ioc", "host1/lab-cam1", "down").json()["id"])  # fmt: skip
+    served = [(f["state"], f["text"]) for f in case["findings"] if f["check"] == "devices_served"]  # fmt: skip
+    assert [s for s, _ in served] == ["ok", "unknown"]
+    assert "Two_Pump, whose state is not known" in served[1][1]
+
+
+async def test_a_post_is_found_on_a_later_page_and_when_deleted(facility):
+    from fastapi.testclient import TestClient
+
+    logbook = TestClient(facility.logbook)
+    entry = {"day": f"{dt.date.today()}", "book": "ops", "author": "Ada", "body_md": "older #troubleshoot"}  # fmt: skip
+    for _ in range(501):
+        logbook.post("/api/entries", json=entry)
+    exp = facility.settings().experiments[0]
+    case = Case(id="abc123", created_at=dt.datetime.now(dt.timezone.utc), subject=Subject(kind="device", name=CAMERA), problem="error", reporter="Ada", experiment="Lab")  # fmt: skip
+    book = Logbook(facility.logbook_transport())
+    first = await book.post(exp, case)
+    assert await book.post(exp, case) == first
+    logbook.request("DELETE", f"/api/entries/{first}")
+    assert await book.post(exp, case) == first
+
+
+def test_a_hung_status_file_does_not_hold_up_the_lists(facility, serve, monkeypatch):
+    import threading
+
+    client = serve(GEECS_TROUBLESHOOT_CONTROL_ROOM_URL=None)
+    iocs = client.get("/api/subjects").json()["ioc"]
+    assert iocs
+    let_go = threading.Event()
+    monkeypatch.setattr("geecs_troubleshoot.reads._ioc_file", lambda path: let_go.wait(20) and {})  # fmt: skip
+    monkeypatch.setattr("geecs_troubleshoot.subjects.LIST_TIMEOUT_S", 0.2)
+    client = serve(GEECS_TROUBLESHOOT_CONTROL_ROOM_URL=None)
+    try:
+        lists = client.get("/api/subjects").json()
+    finally:
+        let_go.set()
+    assert lists["ioc"] == iocs and lists["device"]
+    assert "the IOC list did not answer in time" in lists["old"]
 
 
 def test_no_registry_file_is_no_native_device(facility, serve):

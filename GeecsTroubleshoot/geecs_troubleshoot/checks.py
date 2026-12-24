@@ -276,14 +276,18 @@ async def ioc_devices(ctx: Context) -> list[Finding]:
     for exp in ctx.reads.settings.experiments:
         try:
             registry = await ctx.reads.ioc_names(exp)
-            names = {n for n, ioc in registry.items() if (ioc or slug(n)) == own}
-            if not names:
-                continue
-            roster = await ctx.reads.roster(exp)
         except NotHere:
             raise
         except Unread as exc:
             unread.append(str(exc))
+            continue
+        names = {n for n, ioc in registry.items() if (ioc or slug(n)) == own}
+        if not names:
+            continue
+        try:
+            roster = await ctx.reads.roster(exp)
+        except Unread as exc:  # they are its devices, whoever else's were read
+            found.append(Finding(check="devices_served", state="unknown", text=f"It serves {named(sorted(names))}, whose state is not known: {exc}"))  # fmt: skip
             continue
         rows = [r for r in roster.rows if r.name in names]
         missing = sorted(names - {r.name for r in rows})
