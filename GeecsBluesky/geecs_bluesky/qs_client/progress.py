@@ -20,6 +20,7 @@ with a reason, and the manager poll stays authoritative.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import logging
 import math
 import threading
@@ -350,7 +351,7 @@ class ProgressStream:
         # never retried.  What fails here fails again, and is said, in the
         # thread that needs it.
         with contextlib.suppress(Exception):
-            import bluesky.callbacks.zmq  # noqa: F401
+            importlib.import_module("bluesky.callbacks.zmq")
         logger.info("progress stream consuming document stream %s", doc_addr)
         threading.Thread(
             target=self._run_documents,
