@@ -160,6 +160,21 @@ def test_a_failed_scan_gives_its_reason_and_the_error_behind_it(tmp_path):
     assert "no shot table" in r.not_read[0]
 
 
+def test_one_message_with_two_errors_is_two_lines(tmp_path):
+    """The second error is not hidden behind the first; a repeat of either is counted."""
+    lines = []
+    errors = ("ValueError: 3 bad values", "KeyError: 'centroid_x'", "ValueError: 5 bad values")  # fmt: skip
+    for at, error in enumerate(errors, start=1):
+        lines += [
+            _line(at, "WARNING", "geecs_bluesky.optimization.measurements", "measurement m: analysis failed"),
+            "Traceback (most recent call last):",
+            error,
+        ]  # fmt: skip
+    r = scan_report(_scan(tmp_path, *lines))
+    assert [(g.count, g.error) for g in r.log] == [(2, errors[0]), (1, errors[1])]
+    assert "KeyError: 'centroid_x'" in render(r)
+
+
 def test_the_same_check_of_many_cameras_is_one_line(tmp_path):
     """And the one whose counts differ is a line of its own."""
     folder = _scan(tmp_path)

@@ -116,7 +116,7 @@ class ScanReport(BaseModel):
 
 def group_log(entries: Iterable[LogEntry], level: Severity = Severity.WARNING) -> list[LogGroup]:  # fmt: skip
     """The entries of *level* and above, those that say the same thing as one, in the order they began."""
-    groups: dict[tuple[str, str, str], LogGroup] = {}
+    groups: dict[tuple[str, str, str, str], LogGroup] = {}
     for e in entries:
         if e.level.level_no < level.level_no:
             continue
@@ -124,13 +124,14 @@ def group_log(entries: Iterable[LogEntry], level: Severity = Severity.WARNING) -
         if e.logger_name.endswith(" check") and (m := re.match(r"(\S+): (.*)", e.message)):  # fmt: skip
             # one line for each device's file: the same counts are one group, others are not
             device, said = m.group(1), re.sub(r" in \S+\.h5", "", m.group(2))
-        key = (e.level.value, e.logger_name, said)
+        error = e.traceback.strip().splitlines()[-1].strip() if (e.traceback or "").strip() else None  # fmt: skip
+        # one message with two causes is two groups
+        key = (e.level.value, e.logger_name, said, _VARIES.sub("#", error or ""))
         if (group := groups.get(key)) is not None:
             group.files_of += [device] if device else []
             group.count += 1
             group.last = e.timestamp
             continue
-        error = e.traceback.strip().splitlines()[-1].strip() if (e.traceback or "").strip() else None  # fmt: skip
         groups[key] = LogGroup(level=e.level, logger_name=e.logger_name, count=1, first=e.timestamp, last=e.timestamp, message=said if device else e.message, files_of=[device] if device else [], error=error)  # fmt: skip
     return list(groups.values())
 
