@@ -171,7 +171,11 @@ def test_an_unedited_file_with_a_bare_off_key_validates_and_diffs_empty(
     ).json()
     assert served["valid"] and set(served["document"]["states"]) == {"OFF", "SCAN"}
     report = client.post("/api/validate/trigger_profile", json={"document": served["document"], "id": "bare_off.yaml"}).json()  # fmt: skip
-    assert report == {"ok": True, "errors": []}
+    assert (report["ok"], report["errors"]) == (True, [])
+    # no scanner to ask for the device list: said, and no finding made up
+    devices = report["devices"]
+    assert not devices["checked"] and "no scanner configured" in devices["detail"]
+    assert devices["problems"] == devices["warnings"] == []
     d = client.post("/api/diff/trigger_profile/bare_off.yaml?experiment=Bench", json={"document": served["document"]}).json()  # fmt: skip
     assert (d["changes"], d["tier"]) == ([], None)
 

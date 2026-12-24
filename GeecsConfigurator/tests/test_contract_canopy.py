@@ -12,7 +12,7 @@ import yaml
 from geecs_canopy.testing import live, make_env
 from geecs_schemas import Setup
 
-from geecs_configurator.setup_check import DeviceList, check_setup
+from geecs_configurator.setup_check import DeviceList, check_devices
 
 
 async def _run(tmp_path: Path, step: dict, words: list[str], reading: int) -> str:
@@ -41,7 +41,7 @@ async def _run(tmp_path: Path, step: dict, words: list[str], reading: int) -> st
 def test_a_check_on_a_bit_is_a_problem_when_no_state_passes_it(words: list[str], expected: Any, tmp_path: Path) -> None:  # fmt: skip
     step = {"do": "check", "device": "ps1", "variable": "output", "expected": expected}
     ends = [asyncio.run(_run(tmp_path / str(n), step, words, n)) for n in (0, 1)]
-    bit = {"name": "output", "spellings": [], "axis": None, "role": "output", "units": "", "kind": "number", "integer": True, "min": 0, "max": 1, "options": [], "reads": words, "writable": False, "set_as": None, "readback_pv": "pv"}  # fmt: skip
-    listed = DeviceList.model_validate({"devices": [{"name": "ps1", "connected": True, "variables": [bit]}], "complete": True, "detail": ""})  # fmt: skip
-    found = check_setup(Setup.model_validate({"name": "s", "steps": [step]}), listed)
+    bit = {"name": "output", "spellings": [], "axis": None, "role": "output", "units": "", "kind": "number", "integer": True, "min": 0, "max": 1, "options": [], "reads": words, "writable": False, "set_as": None, "trigger": None, "readback_pv": "pv"}  # fmt: skip
+    listed = DeviceList.model_validate({"devices": [{"name": "ps1", "source": "native", "connected": True, "variables": [bit]}], "complete": True, "detail": ""})  # fmt: skip
+    found = check_devices(Setup.model_validate({"name": "s", "steps": [step]}), listed)
     assert bool(found.problems) == ("done" not in ends)

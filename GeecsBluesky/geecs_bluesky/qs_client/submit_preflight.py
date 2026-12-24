@@ -461,6 +461,36 @@ def _resolve_trigger_profile(preset: Any, experiment: str, resolver: Any) -> Any
         return None
 
 
+def native_profile_writes(device: str, experiment: str, native_devices: Any, panel_devices: Any) -> dict[str, str]:  # fmt: skip
+    """The roles of *device* a trigger profile may write, each with its value's kind (``enum``, ``numeric``, ``command``).
+
+    The worker's own resolution, one role at a time: empty for a device that
+    is not a native setpoint device, and without the roles it could not
+    write or confirm (read only, a number with no set tolerance).
+    """
+    from geecs_bluesky.devices.native_trigger import (
+        native_device_roles,
+        resolve_native_target,
+    )
+    from geecs_bluesky.exceptions import GeecsConfigurationError
+
+    try:
+        found = native_device_roles(device, native_devices, panel_devices)
+    except GeecsConfigurationError:
+        return {}
+    if found is None:
+        return {}
+    template, roles, status = found
+    kinds: dict[str, str] = {}
+    for name in roles:
+        try:  # "0" is a value of every kind: the role alone is judged
+            target = resolve_native_target(device, name, "0", experiment=experiment, template=template, roles=roles, status=status)  # fmt: skip
+        except GeecsConfigurationError:
+            continue
+        kinds[name] = target.kind
+    return kinds
+
+
 def native_profile_refusal(profile: Any, experiment: str, resolver: Any) -> Optional[str]:  # fmt: skip
     """Why the worker would not load *profile* for its native writes, or ``None``.
 

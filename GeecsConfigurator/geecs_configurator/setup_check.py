@@ -1,4 +1,4 @@
-"""A setup's steps against the devices as the scanner lists them (``GET /api/device-list``): pure, no request made here.
+"""A setup's steps, or a trigger profile's writes, against the devices as the scanner lists them (``GET /api/device-list``): pure, no request made here.
 
 - A **problem** is a step that cannot do what it says: a name the list does
   not hold, a set on something read only, a check on something with no
@@ -7,24 +7,39 @@
   no limits are known for the number it sets, it sets a choice by position,
   or the list is not ``complete``, so a missing or read-only name proves
   nothing.
-- What else the list does not know (``connected``, a choice's options, what a
-  bit reads as) is no finding.
+- What else the list does not know (``connected``, and for a setup a choice's
+  options or what a bit reads as) is no finding.
 
 What is right is what the Control Room accepts (``geecs_canopy``'s gates and
 its check); the queue worker takes fewer names. An ``apply`` step is not
 followed, only counted.
+
+A trigger profile's write is the scan worker's instead, by the list's
+``trigger``: a native device's role by its exact name, a bit by its state's
+name, and every value the text that is sent. The gateway takes a LabVIEW name
+in any case or punctuation, so another spelling is a warning; so is a value
+nothing here can judge (free text, a state whose words are not known now), as
+in a setup is a word the DB does not list for a choice served as text, and
+a device the worker still writes through the gateway while the list has its
+EPICS names. The scanner's preflight, which a save asks, refuses a role or a
+kind of value the worker cannot load; the states' names, the limits and the
+LabVIEW devices are judged here alone.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Iterator
+from typing import Literal
 
+from geecs_core.pv_naming import normalize_component
 from geecs_schemas import (
     Setup,
     SetupApplyStep,
     SetupCheckStep,
     SetupSetStep,
+    TriggerProfile,
+    TriggerWrite,
     setup_value_matches,
     split_step_variable,
 )
@@ -32,7 +47,7 @@ from pydantic import BaseModel, Field
 
 
 class Variable(BaseModel):
-    """What the check reads of one listed variable; every field is required, so a renamed one fails."""
+    """What the check reads of one listed variable; every field a setup needs is required, so a renamed one fails."""
 
     name: str
     spellings: list[str]
@@ -47,6 +62,8 @@ class Variable(BaseModel):
     reads: list[str] | None
     writable: bool
     set_as: str | None
+    #: Not given at all by an older scanner, which a profile alone needs.
+    trigger: Literal["word", "number", "command"] | None = None
     readback_pv: str | None
 
 
@@ -54,7 +71,9 @@ class Device(BaseModel):
     """What the check reads of one listed device."""
 
     name: str
+    source: Literal["native", "gateway"]
     connected: bool | None
+    trigger_by_gateway: bool = False
     variables: list[Variable]
 
 
@@ -74,12 +93,14 @@ class Finding(BaseModel):
 
 
 class DeviceCheck(BaseModel):
-    """What the devices say of a setup."""
+    """What the devices say of a setup or a trigger profile."""
 
     checked: bool = Field(default=False, description="false: not judged, `detail` why")
     problems: list[Finding] = []
     warnings: list[Finding] = []
-    judged: int = Field(default=0, description="The set and check steps judged")
+    judged: int = Field(
+        default=0, description="The set and check steps, or the writes, judged"
+    )
     applied: list[str] = Field(default=[], description="The setups it applies, which are not checked here")  # fmt: skip
     detail: str = ""
 
@@ -104,7 +125,7 @@ def _finite(value: str | int | float) -> bool:
 
 
 def check_problem(step: SetupCheckStep, var: Variable) -> str | None:
-    """Why *var* never reads what *step* expects; ``None``: it may, or what it reads is not known."""
+    """Why *var* never reads what *step* expects (a text's words are the DB's, no proof); ``None``: it may, or what it reads is not known."""
     value, slack = step.expected, step.tolerance
     if not _finite(value):
         return "the number is infinite, or too large"
@@ -112,7 +133,7 @@ def check_problem(step: SetupCheckStep, var: Variable) -> str | None:
     if words:
         if any(setup_value_matches(value, word, slack) for word in words):
             return None
-        return f"{var.name} reads one of {', '.join(words)}, not {value!r}"
+        return _unlisted(value, var) if var.kind == "text" else f"{var.name} reads one of {', '.join(words)}, not {value!r}"  # fmt: skip
     if words is None or var.kind != "number":
         return None
     if isinstance(value, str):
@@ -122,11 +143,18 @@ def check_problem(step: SetupCheckStep, var: Variable) -> str | None:
     return None
 
 
+def _unlisted(value: str | int | float, var: Variable) -> str:
+    """What is said of a word the DB does not list for a LabVIEW choice served as text: no more than a doubt, since nothing refuses it and the DB's list may be old."""
+    return f"{value!r} is not one of the words the GEECS DB lists for {var.name}: {', '.join(var.options)}"  # fmt: skip
+
+
 def _set_word(value: str | int | float, var: Variable) -> tuple[str, bool] | None:
     """:func:`set_finding` for a choice or a text; a number picks a choice by position."""
     states = var.options
     if isinstance(value, str):
         if states and value not in states:
+            if var.kind == "text":
+                return _unlisted(value, var), False
             return f"{var.name} takes one of {', '.join(states)}, not {value!r}", True
         return None
     whole = value == int(value) and value >= 0
@@ -155,50 +183,153 @@ def set_finding(value: str | int | float, var: Variable) -> tuple[str, bool] | N
     return None
 
 
-def _judge(
-    step: SetupSetStep | SetupCheckStep, listed: DeviceList
+def _written_word(value: str, var: Variable, source: str) -> tuple[str, bool] | None:
+    """:func:`write_finding` for a state's name or a text."""
+    text = value.strip() if source == "gateway" else value
+    words = var.reads if var.kind == "number" else var.options
+    if not words:
+        unknown = "takes any text" if var.kind == "text" else "has states whose names are not known now"  # fmt: skip
+        return f"{value!r} was not judged: {var.name} {unknown}", False
+    if text in words:
+        return None
+    if var.kind == "text":
+        return _unlisted(value, var), False
+    number = _number(text)
+    if source == "gateway" and var.kind == "choice" and number is not None:
+        numeric = [n for n in map(_number, words) if n is not None]
+        if number in numeric:  # the gateway takes "2.0" for the state 2
+            return None
+        if not numeric and _finite(number):
+            return _set_word(number, var)
+    return f"{var.name} takes one of {', '.join(words)}, not {value!r}", True
+
+
+def write_finding(value: str, var: Variable, source: str) -> tuple[str, bool] | None:
+    """:func:`set_finding` for a trigger profile's write of *value*, the text the worker sends."""
+    if var.trigger == "word":
+        return _written_word(value, var, source)
+    number = _number(value)
+    if var.trigger == "command" and isinstance(number, float):  # "1.0" too
+        return f"{var.name} takes a whole number, not {value!r}", True
+    found = set_finding(value if number is None else number, var)
+    return found if found and found[1] else None  # the worker needs no limits
+
+
+def _number(text: str) -> int | float | None:
+    """The number *text* is, as it was typed (``9``, never ``9.0``), else ``None``."""
+    for kind in (int, float):
+        try:
+            return kind(text)
+        except ValueError:
+            continue
+    return None
+
+
+def _written_variable(device: Device, name: str) -> Variable | None:
+    """The variable a write's *name* means: on a LabVIEW device by its PV name, which folds case and punctuation."""
+    if device.source == "native":
+        return find_variable(device, name)
+    exact = [v for v in device.variables if v.name == name]
+    folded = [v for v in device.variables if normalize_component(v.name) == normalize_component(name)]  # fmt: skip
+    return next(iter(exact + folded), None)
+
+
+def _judge_write(
+    write: TriggerWrite, device: Device, doubt: str, why: str
 ) -> Iterator[tuple[str, str, bool]]:
-    """Each finding on one step: the field, what is wrong, and whether it is a problem."""
-    proven = listed.complete
-    why = f" ({listed.detail})" if listed.detail else ""
-    doubt = "" if proven else f"; the device list is incomplete, so it may still be right{why}"  # fmt: skip
-    device = next((d for d in listed.devices if d.name == step.device), None)
-    if device is None:
-        near = next((d.name for d in listed.devices if d.name.lower() == step.device.lower()), None)  # fmt: skip
-        hint = f": it is spelled {near}" if near else ""
-        yield "device", f"no device {step.device!r}{hint}{doubt or why}", proven
+    """A trigger profile's write to a listed device."""
+    proven, native = not doubt, device.source == "native"
+    if device.trigger_by_gateway:
+        yield "device", f"{device.name} was not checked: it is not in the EPICS device registry yet, so the scan worker writes it as a LabVIEW device, by its GEECS names", False  # fmt: skip
         return
-    if device.connected is False:
-        yield "device", f"{device.name} is disconnected now", False
+    var = _written_variable(device, write.variable)
+    if var is None:
+        yield "variable", f"{device.name} has no variable {write.variable!r}{doubt or why}", proven  # fmt: skip
+        return
+    if write.variable != var.name:
+        yield "variable", f"{device.name} has no variable {write.variable!r}: it is spelled {var.name}{doubt}", proven and native  # fmt: skip
+        if native:
+            return
+    if var.trigger is not None:
+        if found := write_finding(write.value, var, device.source):
+            yield "value", *found
+    elif var.writable:
+        yield "variable", f"a trigger profile cannot write {var.name}: the scan worker takes no such write{doubt}", proven  # fmt: skip
+    else:
+        instead = f": write {var.set_as}" if var.set_as else ""
+        yield "variable", f"{var.name} is read only{instead}{doubt}", proven
+
+
+def _judge_step(
+    step: SetupSetStep | SetupCheckStep, device: Device, doubt: str, why: str
+) -> Iterator[tuple[str, str, bool]]:
+    """A setup's set or check step on a listed device."""
     var = find_variable(device, step.variable)
     if var is None:
-        yield "variable", f"{device.name} has no variable {step.variable!r}{doubt or why}", proven  # fmt: skip
+        yield "variable", f"{device.name} has no variable {step.variable!r}{doubt or why}", not doubt  # fmt: skip
         return
     if isinstance(step, SetupCheckStep):
         if var.readback_pv is None:
             yield "variable", f"{var.name} is written only: nothing reads it back", True
         elif said := check_problem(step, var):
-            yield "expected", said, True
+            yield "expected", said, var.kind != "text"
         return
     if not var.writable:
         target = next((v for v in device.variables if v.name == var.set_as), None)
         if target is None:
-            yield "variable", f"{var.name} is read only{doubt}", proven
+            yield "variable", f"{var.name} is read only{doubt}", not doubt
             return
         var = target
     if found := set_finding(step.value, var):
         yield "value", *found
 
 
-def check_setup(setup: Setup, listed: DeviceList) -> DeviceCheck:
-    """Judge each ``set`` and ``check`` step of *setup* by *listed*, the scanner's device list, and name the setups it applies."""
+def _judge(
+    step: SetupSetStep | SetupCheckStep | TriggerWrite, listed: DeviceList
+) -> Iterator[tuple[str, str, bool]]:
+    """Each finding on one step or write: the field, what is wrong, and whether it is a problem."""
+    proven, write = listed.complete, isinstance(step, TriggerWrite)
+    why = f" ({listed.detail})" if listed.detail else ""
+    doubt = "" if proven else f"; the device list is incomplete, so it may still be right{why}"  # fmt: skip
+    device = next((d for d in listed.devices if d.name == step.device), None)
+    if device is None:
+        folded = normalize_component(step.device)
+        device = next((d for d in listed.devices if normalize_component(d.name) == folded), None)  # fmt: skip
+        hint = f": it is spelled {device.name}" if device else ""
+        # the gateway takes the worker's write all the same, so its variable is judged too
+        works = write and device is not None and (device.source == "gateway" or device.trigger_by_gateway)  # fmt: skip
+        yield "device", f"no device {step.device!r}{hint}{doubt or why}", proven and not works  # fmt: skip
+        if device is None or not works:
+            return
+    if device.connected is False and not (write and device.trigger_by_gateway):
+        yield "device", f"{device.name} is disconnected now", False
+    if isinstance(step, TriggerWrite):
+        yield from _judge_write(step, device, doubt, why)
+    else:
+        yield from _judge_step(step, device, doubt, why)
+
+
+def _says_writes(listed: DeviceList) -> bool:
+    """Whether the list says what a trigger profile may write (an older scanner's does not)."""
+    return all("trigger" in v.model_fields_set for d in listed.devices for v in d.variables)  # fmt: skip
+
+
+def check_devices(document: Setup | TriggerProfile, listed: DeviceList) -> DeviceCheck:
+    """Judge each ``set`` and ``check`` step of a setup, or each write of a trigger profile, by *listed*, the scanner's device list; name the setups a setup applies."""
+    if isinstance(document, TriggerProfile) and not _says_writes(listed):
+        return DeviceCheck(detail="the scanner is an older version, whose device list does not say what a trigger profile may write")  # fmt: skip
     out = DeviceCheck(checked=True, detail="" if listed.complete else listed.detail)
-    for i, step in enumerate(setup.steps):
+    steps: list[tuple[list[str | int], object]]
+    if isinstance(document, TriggerProfile):
+        steps = [(["states", state.value, i], w) for state, writes in document.states.items() for i, w in enumerate(writes)]  # fmt: skip
+    else:
+        steps = [(["steps", i], step) for i, step in enumerate(document.steps)]
+    for at, step in steps:
         if isinstance(step, SetupApplyStep) and step.setup not in out.applied:
             out.applied.append(step.setup)
-        if isinstance(step, (SetupSetStep, SetupCheckStep)):
+        if isinstance(step, (SetupSetStep, SetupCheckStep, TriggerWrite)):
             out.judged += 1
             for field, msg, proven in _judge(step, listed):
                 into = out.problems if proven else out.warnings
-                into.append(Finding(loc=["steps", i, field], msg=msg))
+                into.append(Finding(loc=[*at, field], msg=msg))
     return out

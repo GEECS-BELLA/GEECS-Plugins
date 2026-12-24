@@ -140,7 +140,7 @@
       <section class="panel">
         <header><span class="eyebrow" id="doc-title">{{ doc_id }}</span><span class="mono dim" id="doc-path"></span></header>
         <div class="body" id="form"><div class="state" data-state="loading"><span class="t">Loading</span><div class="bar"><i></i></div></div></div>
-        <footer>{% if kind == "setup" %}<p class="dim" id="devices-note" hidden></p>{% endif %}<div class="row">
+        <footer>{% if by_devices %}<p class="dim" id="devices-note" hidden></p>{% endif %}<div class="row">
           <button class="btn primary" type="button" id="validate">Validate</button>
           <button class="btn" type="button" id="diff">Diff against stored</button>
           <button class="btn" type="button" id="yaml">YAML</button>
@@ -225,7 +225,7 @@
 <script src="{{ root }}/theme/kit.js" defer></script>
 <script src="{{ root }}/theme/form.js" defer></script>
 <script src="{{ root }}/static/embed.js" defer></script>
-{% if kind == "setup" %}<script src="{{ root }}/static/setup-devices.js" defer></script>
+{% if by_devices %}<script src="{{ root }}/static/setup-devices.js" defer></script>
 {% endif %}<script src="{{ root }}/static/configurator.js" defer></script>
 {% if devices and scanner %}<script src="{{ root }}/static/setup-devices.js" defer></script>
 <script src="{{ root }}/static/all-devices.js" defer></script>{% endif %}

@@ -81,7 +81,8 @@ an error always stays in view.
 
 ## Editing and saving
 
-- **Validate** checks the form against the schema. **Diff against stored**
+- **Validate** checks the form against the schema, and a setup or a trigger
+  profile against the real devices too. **Diff against stored**
   lists what you changed. **YAML** shows the file as it would be written.
   None of these write anything.
 - The **Tier** panel says what Save will do with your change:
@@ -138,6 +139,28 @@ Each row says which.
   (the maintainer's ruling, not a safety check: a save can empty the set).
 
 ![The start form of a new recipe](assets/configurator_03_new.png)
+
+## Trigger profiles
+
+A trigger profile lists, for each state (off, standby, scan, armed, single
+shot), what is written to put the machine there. Each write's device,
+variable and value are offered from the experiment's scanner, as a setup's
+steps are:
+
+- only devices and variables a scan can write in a profile are offered. A
+  LabVIEW device's have the names of the GEECS database, an EPICS device's its
+  own (`trigger_source`, not `Trigger.Source`);
+- under the value is what it takes: its units and limits, or its words;
+- **Validate** marks a name or a value that does not fit the device, at its
+  field. It gives a warning for what it cannot be sure of: a device
+  disconnected now, a LabVIEW name in another spelling, a value it has no list
+  of words for, a word the GEECS database does not list for a LabVIEW choice
+  with long words or very many, a device still being moved to EPICS, or a list
+  the scanner could not read whole. Saving is not refused over these;
+  **Save** asks the scanner's own check, as before.
+
+For an experiment whose scanner this box does not reach, the page says the
+devices were not checked, and names are typed by hand.
 
 ## Setups
 

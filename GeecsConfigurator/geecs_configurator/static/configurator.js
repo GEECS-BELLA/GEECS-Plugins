@@ -106,12 +106,27 @@
     }, 250);
   }
   function edited() { drawTier(); yamlSoon(); }
-  // Draw the form on `value`. A setup's steps are helped by the scanner's device list (setup-devices.js), once it is here.
+  // The kinds helped and judged by the scanner's device list: what a Validate says of each.
+  var BY_DEVICES = {
+    setup: {
+      bad: "the Control Room would refuse or fail it", after: "A save is not refused over them.",
+      good: function (n) { return "Schema-valid, and the Control Room accepts its own " + n + " set and check step(s), by the scanner's device list."; },
+      none: "Schema-valid. It has no set or check step of its own to judge.",
+      at: function (loc) { return "#" + (loc[1] + 1) + " " + loc[2]; },  // a step as the form numbers it
+    },
+    trigger_profile: {
+      bad: "not every write fits the scanner's device list", after: "Save asks the scanner's own check, which refuses only what the worker cannot load.",
+      good: function (n) { return "Schema-valid, and its " + n + " write(s) are ones the scan worker can make, by the scanner's device list. Save asks the scanner's own check too."; },
+      none: "Schema-valid. It has no write to judge.",
+      at: function (loc) { return loc[1] + " #" + (loc[2] + 1) + " " + loc[3]; },
+    },
+  }, judged = BY_DEVICES[kind];
+  // Draw the form on `value`. A setup's steps and a trigger profile's writes are helped by the scanner's device list (setup-devices.js), once it is here.
   function mount(value, ro, onChange) {
     form = GeecsForm.mount($("#form"), { help: $("#help"), schema: schema, value: value, readOnly: ro, onChange: onChange,
-      suggest: kind === "setup" ? function (path, doc) { return GeecsSetupDevices.suggest(devices, path, doc); } : undefined });
+      suggest: judged ? function (path, doc) { return GeecsSetupDevices.suggest(devices, path, doc); } : undefined });
   }
-  if (kind === "setup") GeecsSetupDevices.read(GeecsConfigurator.caller(root), query).then(function (got) {
+  if (judged) GeecsSetupDevices.read(GeecsConfigurator.caller(root), query, kind).then(function (got) {
     devices = got.list;
     $("#devices-note").textContent = got.note; $("#devices-note").hidden = !got.note;
     if (form) form.refresh();
@@ -162,15 +177,15 @@
     found.forEach(function (e) { list.appendChild(el("li", {}, (at || String)(Array.isArray(e.loc) ? e.loc.join(".") : e.loc, e) + ": " + e.msg)); });
     return list;
   }
-  function atStep(_, e) { return "#" + (e.loc[1] + 1) + " " + e.loc[2]; }  // a step as the form numbers it
-  // A valid setup against the devices (the answer's `devices`): its problems, drawn at their fields too, then its warnings.
+  function atItem(_, e) { return judged.at(e.loc); }
+  // A valid setup or trigger profile against the devices (the answer's `devices`): its problems, drawn at their fields too, then its warnings.
   function deviceLines(d) {
     if (!d.checked) return [el("div", { class: "banner", "data-state": "stale" }, "Schema-valid. The devices were not checked: " + d.detail + ".")];
     var bad = d.problems.length, warn = d.warnings.length, other = d.applied.length;
     return [
-      bad ? el("div", { class: "banner", "data-state": "error" }, "Schema-valid, but the Control Room would refuse or fail it: " + bad + " problem(s) with the devices. A save is not refused over them.") : null, bad ? listed(d.problems, atStep) : null,
-      warn ? el("div", { class: "banner", "data-state": "stale" }, warn + " warning(s):") : null, warn ? listed(d.warnings, atStep) : null,
-      bad || warn ? null : el("div", { class: "banner" }, d.judged ? "Schema-valid, and the Control Room accepts its own " + d.judged + " set and check step(s), by the scanner's device list." : "Schema-valid. It has no set or check step of its own to judge."),
+      bad ? el("div", { class: "banner", "data-state": "error" }, "Schema-valid, but " + judged.bad + ": " + bad + " problem(s) with the devices. " + judged.after) : null, bad ? listed(d.problems, atItem) : null,
+      warn ? el("div", { class: "banner", "data-state": "stale" }, warn + " warning(s):") : null, warn ? listed(d.warnings, atItem) : null,
+      bad || warn ? null : el("div", { class: "banner" }, d.judged ? judged.good(d.judged) : judged.none),
       other ? el("div", { class: "banner", "data-state": "stale" }, "Not checked here: the " + other + " setup(s) it applies (" + d.applied.join(", ") + "). Validate each on its own page.") : null,
       d.detail ? el("p", { class: "dim" }, "The device list is incomplete: " + d.detail) : null,
     ];
@@ -179,13 +194,13 @@
     if (!readable()) return;
     var button = $("#validate"), sent = form.value();
     button.disabled = true;
-    if (kind === "setup") show([el("p", { class: "dim" }, "Checking against the devices…")]);
+    if (judged) show([el("p", { class: "dim" }, "Checking against the devices…")]);
     answer(api("/api/validate/" + kind + query, { document: sent, id: id }), function (r) {
       if (editedSince(sent)) { show([el("div", { class: "banner", "data-state": "stale" }, "The form was edited while it was checked: Validate again.")]); return; }
       var placed = form.setErrors(r.devices ? r.devices.problems : r.errors);
       if (r.devices) { show(deviceLines(r.devices)); return; }
       show([el("div", r.ok ? { class: "banner" } : { class: "banner", "data-state": "error" }, r.ok ? (info.dry_run === "none" ? "Schema-valid (this kind has no consumer check)." : "Schema-valid (the consumer's check: " + info.dry_run + ", not run yet).") : r.errors.length + " error(s); " + Object.keys(placed).length + " drawn at their fields."), r.ok ? null : listed(r.errors),
-        kind === "setup" ? el("p", { class: "dim" }, "The devices are checked once these are fixed.") : null]);
+        judged ? el("p", { class: "dim" }, "The devices are checked once these are fixed.") : null]);
     }).then(function () { button.disabled = GeecsConfigurator.writing($("#result")); });
   });
   $("#diff").addEventListener("click", function () {

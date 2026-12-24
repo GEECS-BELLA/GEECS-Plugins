@@ -106,7 +106,29 @@ def test_the_device_list_is_the_scanners(scanner: Any, root: Path) -> None:
     # what the pages' scripts read beyond the check's own fields (setup-devices.js, all-devices.js)
     assert {"description", "family"} <= set(listed["devices"][0])
     assert {d["source"] for d in listed["devices"]} == {"native", "gateway"}
-    assert {"alias", "label"} <= set(listed["devices"][0]["variables"][0])
+    assert {"alias", "label", "trigger"} <= set(listed["devices"][0]["variables"][0])
+
+
+def test_a_trigger_profile_is_validated_against_the_scanners_list(scanner: Any, root: Path) -> None:  # fmt: skip
+    http, _ = scanner
+    writes = [
+        {"device": "U_S1H", "variable": "current_sp", "value": "9"},
+        {"device": "U_S1H", "variable": "output_sp", "value": "on"},
+        {"device": "U_Stage", "variable": "m1", "value": "1"},
+        {"device": "U_148_PLC", "variable": "shutter1", "value": "on"},
+    ]
+    document = {"schema_version": 2, "name": "p", "states": {"OFF": writes}}
+    settings = Settings(configs_root=root, experiment="Bench", scanner_url=str(http.base_url))  # fmt: skip
+    with TestClient(create_app(settings, consumer_http=http)) as c:
+        out = c.post(f"/api/validate/trigger_profile{B}", json={"document": document}).json()  # fmt: skip
+        page = c.get(f"/{B}&kind=trigger_profile&id=bare_off.yaml").text
+        # another box's experiment: no scanner to ask
+        other = c.post("/api/validate/trigger_profile?experiment=Other", json={"document": document}).json()  # fmt: skip
+    assert out["ok"] and out["devices"]["checked"], out
+    assert [p["loc"] for p in out["devices"]["problems"]] == [["states", "OFF", 0, "value"], ["states", "OFF", 2, "variable"]]  # fmt: skip
+    assert "setup-devices.js" in page and "devices-note" in page
+    assert other["ok"] and not other["devices"]["checked"]
+    assert "no scanner configured for Other" in other["devices"]["detail"]
 
 
 def test_save_as_preset_commits_through_the_configurators_route(committing: TestClient, origin: Path) -> None:  # fmt: skip

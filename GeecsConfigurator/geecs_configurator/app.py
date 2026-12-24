@@ -484,18 +484,18 @@ def _reconcile_quietly(app: FastAPI) -> None:
 
 
 class ValidateOut(Report):
-    """A draft's validation; a setup's also says how its steps stand against the real devices."""
+    """A draft's validation; a setup's or a trigger profile's also says how it stands against the real devices."""
 
-    devices: setup_check.DeviceCheck | None = Field(default=None, description="A schema-valid setup's; never part of ok: the list is a live service's, and no save refuses over it")  # fmt: skip
+    devices: setup_check.DeviceCheck | None = Field(default=None, description="A schema-valid setup's or trigger profile's; never part of ok: the list is a live service's, and no save refuses over it")  # fmt: skip
 
 
 @api.post("/validate/{kind}", response_model_exclude_none=True)
 def validate(request: Request, kind: str, experiment: str | None = None, document: Draft = Body(embed=True), id: str | None = Body(None, embed=True)) -> ValidateOut:  # fmt: skip
-    """Validate a draft without writing it; ``id`` adds the setup's name-is-its-stem rule, and a valid setup is checked against the scanner's device list."""
+    """Validate a draft without writing it; ``id`` adds the setup's name-is-its-stem rule, and a valid setup or trigger profile is checked against the scanner's device list."""
     report = _answer(lambda: _store(request).validate(kind, document, stem=Path(id).stem if id else None))  # fmt: skip
     out = ValidateOut(**dict(report))
-    if kind == "setup" and report.ok:
-        out.devices = setups.check_devices(request, experiment, document)
+    if kind in setups.DEVICE_KINDS and report.ok:
+        out.devices = setups.check_draft(request, kind, experiment, document)
     return out
 
 
@@ -561,7 +561,7 @@ def home(request: Request, experiment: str = "", kind: str = "", id: str = "", v
     return _TEMPLATES.TemplateResponse(request, "home.html", {
         "settings": settings, "experiments": known, "experiment": experiment, "catalogue": catalogue, "rail": rail(catalogue), "info": next((k for k in catalogue if k.kind == kind), None),
         "devices": devices, "only": only if only in ("native", "gateway") else "", "labview": LABVIEW,
-        "kind": kind, "docs": docs, "doc_id": id if id in {d.id for d in docs} else "",
+        "kind": kind, "by_devices": kind in setups.DEVICE_KINDS, "docs": docs, "doc_id": id if id in {d.id for d in docs} else "",
         "commits": request.app.state.repo is not None, "scanner": experiment in request.app.state.consumers.scanners, "applies": setups.applies_for(settings, experiment), "control_room": settings.control_room_urls().get(experiment, ""),
         "not_owned": _not_owned(request.app.state.commit, catalogue, kind, experiment, folder / id if folder is not None and id in {d.id for d in docs} else None),
     })  # fmt: skip

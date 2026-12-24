@@ -464,7 +464,10 @@ The configurator's setup capture needs a scanner of the same promotion (its
 readback's `not_numeric` flag): against an older scanner every word-valued
 variable is listed unread. Its setup editor needs the scanner's
 `/api/device-list`: against an older one names are typed by hand and Validate
-says the devices were not checked. Deploy the two together.
+says the devices were not checked. The trigger profile editor needs that list's
+`trigger` field: against a scanner without it the same holds for profiles, and
+setups are not affected. Deploy and restart the scanner first (each instance's
+too), then the configurator.
 
 `CORS_ORIGINS` is the whole list (comma-separated): add to it, never replace it.
 Each experiment instance's scanner (`geecs-scanner@<Instance>`) reads the same

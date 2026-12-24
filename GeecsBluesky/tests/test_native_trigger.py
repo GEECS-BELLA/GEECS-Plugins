@@ -658,6 +658,18 @@ def test_the_dry_run_refuses_what_the_worker_would_drop(monkeypatch) -> None:
     ]
 
 
+def test_what_a_profile_may_write_is_what_the_worker_resolves() -> None:
+    from geecs_bluesky.qs_client import native_profile_writes
+
+    writes = native_profile_writes("U_Box", "TestExp", NATIVE, PANEL)
+    assert (writes["trigger_source"], writes["ab_amplitude"], writes["single_shot"]) == ("enum", "numeric", "command")  # fmt: skip
+    # writable, but with no set tolerance to confirm it by; read only; omitted
+    assert not {"trigger_rate", "error", "a_amplitude"} & set(writes)
+    # a motor, and a device not in the registry
+    assert native_profile_writes("U_Axes", "TestExp", NATIVE, PANEL) == {}
+    assert native_profile_writes("U_Other", "TestExp", NATIVE, PANEL) == {}
+
+
 def test_the_native_refusal_is_fail_open_on_an_unreadable_registry() -> None:
     from geecs_bluesky.qs_client.submit_preflight import native_profile_refusal
 

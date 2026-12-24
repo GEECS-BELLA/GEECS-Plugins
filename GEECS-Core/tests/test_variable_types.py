@@ -108,9 +108,12 @@ def test_scalar_attribute_variables_numeric_subscribed_minus_ladder(caplog) -> N
 
 
 def test_enum_choices_are_the_ca_enum_the_gateway_serves_or_none():
-    from geecs_core.db.variable_types import enum_choices
+    from geecs_core.db.variable_types import choice_options, enum_choices
 
     assert enum_choices(" on , off ") == ["on", "off"]
+    # what the DB lists stands whether or not a CA enum can hold it
+    assert choice_options(f"a, {'x' * 27},") == ["a", "x" * 27]
+    assert choice_options(None) == []
     assert enum_choices(",".join(map(str, range(17)))) is None  # > 16 states
     assert enum_choices("x" * 27 + ",b") is None and enum_choices("") is None
 
