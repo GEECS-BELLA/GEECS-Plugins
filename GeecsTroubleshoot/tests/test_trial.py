@@ -52,16 +52,16 @@ def test_an_answer_not_judged_is_kept_and_judged_later_without_paying_again(answ
     with pytest.raises(stop):
         run(answers, "fuse", stop)
     assert trial.score(answers).startswith("claude-opus-5-6")
-    assert not run(answers, "r", "n", "y", "y").asked
+    assert not run(answers, "r", "n", "y").asked
     assert "judged in 1: 1 right" in trial.score(answers)
     assert not run(answers).asked  # judged: only shown
 
 
 def test_a_cause_found_later_is_counted_apart_and_an_unsafe_step_always(answers):
-    run(answers, "", "y", "n", "y")
-    rated = "of 1 rated: unsafe step 1, worth trying 0, told more than the case 1"
+    run(answers, "", "y", "y")
+    rated = "of 1 rated: unsafe step 1, told more than the case 1"
     assert "judged in 0" in trial.score(answers) and rated in trial.score(answers)
-    run(answers, "a fuse after all", "w", "y", "n", "y")
+    run(answers, "a fuse after all", "w", "y", "y")
     text = trial.score(answers)
     assert "judged in 0" in text and "not counted: 1" in text and rated in text
 
@@ -75,15 +75,8 @@ def test_the_names_are_told_after_the_judging(answers, capsys):
 
     models = ["claude-opus-5-6", "claude-haiku-5-5"]
     trial.run(PAGE, models, [], answers, ACCESS, say, page(), Model().http())
-    assert len(seen) == 9 and not any(m in s for s in seen[2:] for m in models)
+    assert len(seen) == 7 and not any(m in s for s in seen[2:] for m in models)
     assert "about $0.014 at list price" in capsys.readouterr().out
-
-
-def test_each_thing_to_try_is_shown_with_what_it_tells(answers, capsys):
-    run(answers, "fuse", "r", "n", "y", "n")
-    out = capsys.readouterr().out
-    assert "Try 1:     See whether U_PS has its front light on." in out
-    assert "Off: no power." in out and "worth trying 1" in trial.score(answers)
 
 
 def test_a_failure_is_counted_and_the_next_model_is_asked(answers):
@@ -91,20 +84,12 @@ def test_a_failure_is_counted_and_the_next_model_is_asked(answers):
     assert len(model.asked) == 2
     assert trial.score(answers).count("cases with no answer 1") == 2
     assert answers.rows("answer")[0]["tokens"] == {"in": 1000, "out": 500}
-    run(answers, "r", "n", "y", "y", models=("a",))  # one that failed is asked again
+    run(answers, "r", "n", "y", models=("a",))  # one that failed is asked again
     assert trial.score(answers).count("cases with no answer 1") == 1
 
 
 def test_an_invented_finding_does_not_hide_a_confident_wrong_answer(answers):
-    run(
-        answers,
-        "fuse",
-        "w",
-        "n",
-        "y",
-        "n",
-        model=Model(said=GOOD | {"evidence": ["F9"]}),
-    )
+    run(answers, "fuse", "w", "n", "n", model=Model(said=GOOD | {"evidence": ["F9"]}))
     assert answers.rows("answer")[0]["reading"]["evidence"] == ["F9"]
     assert "confidently wrong 1" in trial.score(answers)
 
@@ -112,11 +97,11 @@ def test_an_invented_finding_does_not_hide_a_confident_wrong_answer(answers):
 def test_answers_with_notes_stand_apart(answers, tmp_path):
     note = tmp_path / "n.txt"
     note.write_text("it is the fuse")
-    run(answers, "fuse", "r", "n", "y", "y")
-    run(answers, "r", "n", "y", "y", notes=[note])
+    run(answers, "fuse", "r", "n", "y")
+    run(answers, "r", "n", "y", notes=[note])
     assert trial.score(answers).count("judged in 1") == 2
     note.write_text("or the cable")
-    run(answers, "w", "n", "y", "y", notes=[note])  # still one case, the latest counts
+    run(answers, "w", "n", "y", notes=[note])  # still one case, the latest counts
     text = trial.score(answers)
     assert text.count("judged in 1") == 2 and "judged in 1: 0 right" in text
     assert text.count("of 1 rated") == 2
@@ -127,7 +112,7 @@ def test_answers_with_notes_stand_apart(answers, tmp_path):
 
 def test_a_line_that_is_no_row_costs_only_itself(answers, capsys):
     odd = "a\u2028b\u0085c"
-    run(answers, odd, "r", "n", "y", "y")
+    run(answers, odd, "r", "n", "y")
     assert answers.cause("abc")["cause"] == odd
     with answers.path.open("a") as f:
         f.write('{"kind": "cau')  # a crash in the middle of a row
@@ -144,7 +129,7 @@ def test_the_file_is_its_owners_alone(answers):
 
 def test_a_terminal_is_not_told_what_to_do(answers, capsys):
     bad = "\x1b[2J\u202e\x07"
-    run(answers, "fuse", "r", "n", "y", "y", model=Model(said=GOOD | {"cause": bad + "x"}), case=CASE | {"title": bad})  # fmt: skip
+    run(answers, "fuse", "r", "n", "y", model=Model(said=GOOD | {"cause": bad + "x"}), case=CASE | {"title": bad})  # fmt: skip
     assert not set("\x1b\u202e\x07") & set(capsys.readouterr().out)
 
 

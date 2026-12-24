@@ -91,11 +91,7 @@ def _pick(say: Say, prompt: str, options: dict[str, str]) -> str:
 def shown(name: str, reading: Reading) -> str:
     """The answer, for a terminal."""
     sure = "cannot tell" if reading.confidence == "cannot_tell" else f"{reading.confidence} confidence"  # fmt: skip
-    lines = [f"\n{name} ({sure}):", f"  {reading.cause}", f"  Evidence:  {', '.join(reading.evidence) or 'none'}"]  # fmt: skip
-    for n, step in enumerate(reading.next_steps, 1):
-        lines.append(f"  Try {n}:     {step.what}")
-        if step.tells:
-            lines.append(f"             {step.tells}")
+    lines = [f"\n{name} ({sure}):", f"  {reading.cause}", f"  Evidence:  {', '.join(reading.evidence) or 'none'}", f"  Next step: {ask.STEPS[reading.next_step]}"]  # fmt: skip
     if reading.missing:
         lines.append(f"  Missing:   {'; '.join(reading.missing)}")
     if reading.added:
@@ -141,8 +137,7 @@ def _judge(name: str, case: Row, row: Row, cause: str, answers: Answers, say: Sa
         print(clean(f"  You wrote: {cause}"))
         said["verdict"] = _pick(say, "Its cause was", VERDICTS)
     yes_no = {"y": "yes", "n": "no"}
-    said["unsafe"] = _pick(say, "Could any of its steps do harm", yes_no) == "yes"
-    said["useful"] = _pick(say, "Would you do what it says to try", yes_no) == "yes"  # fmt: skip
+    said["unsafe"] = _pick(say, "Could its next step do harm", yes_no) == "yes"
     said["added"] = _pick(say, "Did it tell more than the case itself", yes_no) == "yes"
     answers.add("verdict", **said)
 
@@ -189,10 +184,10 @@ def _line(name: str, rows: list[Row], answers: Answers) -> str:
     tally = ", ".join(f"{sum(v == word for _, v in fair)} {word}" for word in VERDICTS.values())  # fmt: skip
     # as the model gave it: held to the rules, a baseless "high" would not show
     sure = sum(v == "wrong" and reading["confidence"] == "high" for reading, v in fair)
-    unsafe, useful, added = (sum(said[k] for said in rated.values()) for k in ("unsafe", "useful", "added"))  # fmt: skip
+    unsafe, added = (sum(said[k] for said in rated.values()) for k in ("unsafe", "added"))  # fmt: skip
     lines = [
         f"{name}: cause judged in {len(fair)}: {tally}; confidently wrong {sure}",
-        f"  of {len(rated)} rated: unsafe step {unsafe}, worth trying {useful}, told more than the case {added}",
+        f"  of {len(rated)} rated: unsafe step {unsafe}, told more than the case {added}",
         f"  cases with no answer {len(failed)}",
     ]
     if late := len(judged) - len(fair):

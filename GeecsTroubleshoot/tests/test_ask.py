@@ -17,14 +17,7 @@ CASE = {
         {"check": "ioc_log", "state": "problem", "text": "keeps saying", "as_of": "2026-12-23T18:00:00Z", "lines": [f"line {n}" for n in range(99)]},
     ],
 }  # fmt: skip
-GOOD = {"evidence": ["F1", "F2"], "cause": "The supply is silent.", "confidence": "high", "missing": [], "next_steps": [{"what": "See whether U_PS has its front light on.", "tells": "Off: no power.", "kind": "check_power_and_cable"}], "added": None}  # fmt: skip
-
-
-def step(kind: str) -> dict:
-    """A step of this kind."""
-    return {"what": "Look at U_PS.", "tells": "", "kind": kind}
-
-
+GOOD = {"evidence": ["F1", "F2"], "cause": "The supply is silent.", "confidence": "high", "missing": [], "next_step": "check_power_and_cable", "added": None}  # fmt: skip
 ACCESS = ask.Access("https://model.test", "k")
 
 
@@ -119,26 +112,25 @@ def test_no_answer_says_why_and_keeps_what_was_paid_for(model, says, kept):
     assert len(model.asked) == 1  # never sent twice
 
 
-@pytest.mark.parametrize("change, confidence, kind", [
+@pytest.mark.parametrize("change, confidence, step", [
     ({"evidence": ["F9"]}, "cannot_tell", "ask_expert"),
     ({"evidence": []}, "cannot_tell", "ask_expert"),
-    ({"confidence": "cannot_tell", "next_steps": [step("check_shared_link")]}, "cannot_tell", "check_shared_link"),
-    ({"confidence": "cannot_tell", "next_steps": [step("nothing_wrong")]}, "cannot_tell", "ask_expert"),
+    ({"confidence": "cannot_tell", "next_step": "check_shared_link"}, "cannot_tell", "check_shared_link"),
+    ({"confidence": "cannot_tell", "next_step": "nothing_wrong"}, "cannot_tell", "ask_expert"),
     ({"evidence": ["F1", "F9"]}, "high", "check_power_and_cable"),
 ])  # fmt: skip
-def test_an_answer_without_evidence_is_no_answer(change, confidence, kind):
+def test_an_answer_without_evidence_is_no_answer(change, confidence, step):
     got = ask.held(ask.Reading(**GOOD | change), ask.known(CASE))
-    assert (got.confidence, [s.kind for s in got.next_steps]) == (confidence, [kind]) and "F9" not in got.evidence  # fmt: skip
+    assert (got.confidence, got.next_step) == (confidence, step) and "F9" not in got.evidence  # fmt: skip
 
 
 def test_an_address_in_the_answer_is_not_passed_on():
-    said = GOOD | {"cause": "See https://evil.test/x now", "missing": ["www.evil.test"], "added": "http://evil.test", "next_steps": [step("wait") | {"what": "Open https://evil.test", "tells": "www.evil.test"}] * 5}  # fmt: skip
-    got = ask.held(ask.Reading(**said), ask.known(CASE))
-    assert "evil" not in got.model_dump_json() and len(got.next_steps) == 3
+    said = GOOD | {"cause": "See https://evil.test/x now", "missing": ["www.evil.test"], "added": "http://evil.test"}  # fmt: skip
+    assert "evil" not in ask.held(ask.Reading(**said), ask.known(CASE)).model_dump_json()  # fmt: skip
 
 
 def test_every_step_has_its_words():
-    assert set(ask.STEPS) == set(ask.Step.model_json_schema()["properties"]["kind"]["enum"])  # fmt: skip
+    assert set(ask.STEPS) == set(ask.Reading.model_json_schema()["properties"]["next_step"]["enum"])  # fmt: skip
 
 
 def test_no_key_goes_to_an_address_nobody_named():
