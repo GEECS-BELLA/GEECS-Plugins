@@ -9,7 +9,7 @@ from pathlib import Path
 
 import uvicorn
 
-from geecs_troubleshoot import ask, doctor
+from geecs_troubleshoot import ask, doctor, trial
 from geecs_troubleshoot.app import create_app
 from geecs_troubleshoot.settings import Settings, SettingsError
 
@@ -27,14 +27,16 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("score", help="how the models' answers were judged")
     args = parser.parse_args(argv)
     if args.command in ("ask", "score"):  # on a person's machine: no service settings
-        answers = ask.Answers(ask.answers_path())
+        answers = trial.Answers(trial.path())
         try:
             if args.command == "score":
-                print(ask.score(answers))
+                print(trial.score(answers))
             else:
-                ask.ask(args.case, args.model or [next(iter(ask.PRICES))], args.notes, answers, ask.Access.from_env())  # fmt: skip
+                trial.run(args.case, args.model or [next(iter(ask.PRICES))], args.notes, answers, ask.Access.from_env())  # fmt: skip
         except (ask.AskError, OSError) as exc:
             sys.exit(str(exc))
+        except (KeyboardInterrupt, EOFError):
+            sys.exit("\nStopped. An answer that came is kept: the same command judges it, unpaid.")  # fmt: skip
         return
     try:
         settings = Settings.from_env()

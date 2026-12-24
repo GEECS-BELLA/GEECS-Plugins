@@ -74,18 +74,22 @@ other IOCs print it, since a healthy IOC prints some at every start.
 
 `geecs-troubleshoot ask <a case's address>` gives one case's evidence to a
 Claude model and shows its reading. It runs on the maintainer's own machine
-with their own key; the service holds no key and no page shows the answer. It
-asks for the real cause first, so the answer cannot colour it, then how the
-answer did. `--model` (once or more) picks others, `--notes FILE` adds what is
-known of the device, `geecs-troubleshoot score` adds up the judgements.
+with their own key (a development install has what it needs, else the extra
+`ask`); the service holds no key and no page shows the answer. It asks for the
+real cause first, so the answer cannot colour it. `--model` (once or more)
+picks others, judged without their names; `--notes FILE` adds what is known of
+the device. A model answers a case once: the same command again judges what is
+not judged yet, and asks for a cause that was not known. `geecs-troubleshoot
+score` adds it up.
 
 ```
 export GEECS_TROUBLESHOOT_CLAUDE_URL=<the model's address>
 export GEECS_TROUBLESHOOT_CLAUDE_KEY=<your key>
 ```
 
-Every answer is kept with all the model was given in
-`~/.geecs-troubleshoot/answers.jsonl` (`GEECS_TROUBLESHOOT_ANSWERS`).
+Every answer, failed ones too, is kept with all the model was given in
+`~/.geecs-troubleshoot/answers.jsonl` (`GEECS_TROUBLESHOOT_ANSWERS`), readable
+by its owner alone.
 
 ## Addresses
 

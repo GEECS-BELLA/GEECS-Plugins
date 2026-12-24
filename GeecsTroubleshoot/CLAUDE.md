@@ -13,7 +13,8 @@ small: a subject, a problem, a list of checks.
 | `desk.py`, `store.py` | A case's life; the cases on disk |
 | `post.py` | The entry's text and the logbook client, the one write |
 | `doctor.py` | `geecs-troubleshoot check` |
-| `ask.py` | `geecs-troubleshoot ask` and `score`: the trial of a model's reading, on a person's machine |
+| `ask.py` | What a model is asked of one case, and the one call |
+| `trial.py` | `geecs-troubleshoot ask` and `score`: the answers kept and judged, on a person's machine |
 
 ## Rules
 
@@ -50,7 +51,8 @@ small: a subject, a problem, a list of checks.
 - **The model reads and has no tools.** `ask` sends one case and gets one
   answer that must cite findings; what to do comes from the fixed `STEPS`, none
   of which acts on anything. The person's cause is on file before the model is
-  asked. A change to the prompt, the steps or the answer's shape raises `PROMPT`.
+  asked, and answers are judged without their models' names (`trial.py` says
+  what else keeps it fair).
 - **No free text from the operator** (the owner's ruling, 2026-12-23): the
   name is the one typed field.
 - **A new facility starts with one key.** Nothing here names a site, a new
