@@ -13,7 +13,7 @@ from geecs_troubleshoot import checks
 from geecs_troubleshoot.models import ONLY_RESTART, Case, Finding, Restart, Subject
 from geecs_troubleshoot.paths import AFTER, checks_for
 from geecs_troubleshoot.post import Logbook, NotPosted
-from geecs_troubleshoot.reads import NotHere, Reads
+from geecs_troubleshoot.reads import NotHere, Reads, Unread
 from geecs_troubleshoot.restart import NotNow, Target, ask, may, target
 from geecs_troubleshoot.settings import Experiment
 from geecs_troubleshoot.store import Store
@@ -149,9 +149,9 @@ class Desk:
 
     # ---- a restart of its IOC ------------------------------------------------
 
-    def unreported(self, ioc: str, by: str = "") -> Case:
+    def unreported(self, ioc: str, by: str = "", id: str = "") -> Case:
         """A case that is only a restart of ``<host>/<service>``: nothing reported, checked or saved."""
-        return Case(id=secrets.token_hex(5), subject=Subject(kind="ioc", name=ioc), problem=ONLY_RESTART, experiment="", reporter=by, created_at=self._now(), status="checked")  # fmt: skip
+        return Case(id=id, subject=Subject(kind="ioc", name=ioc), problem=ONLY_RESTART, experiment="", reporter=by, created_at=self._now(), status="checked")  # fmt: skip
 
     async def offer(self, case: Case) -> tuple[Target, str]:
         """The case's IOC, if it may be restarted now, and what to know first; ``NotHere``: there is nothing to offer."""
@@ -172,12 +172,31 @@ class Desk:
         ioc, _ = await self.offer(case)
         return self._press(exp, self._store.get(case.id) or case, ioc, by)
 
-    async def restart_alone(self, name: str, by: str) -> Case:
-        """Begin a restart of ``<host>/<service>`` that no report asked for: its case holds the restart and nothing else."""
-        case = self.unreported(name, by)
-        ioc, _ = await self.offer(case)
+    async def restart_alone(self, name: str, by: str, id: str) -> Case:
+        """Begin a restart of ``<host>/<service>`` that no report asked for: its case holds the restart and nothing else.
+
+        ``id``: the press's own, which the case gets. One sent again, because its
+        answer was lost, is the restart that it began, however that went on.
+        """
+        if began := self._began(name, id):
+            return began
+        case = self.unreported(name, by, id)
+        try:
+            ioc, _ = await self.offer(case)
+        except (NotNow, NotHere, Unread):
+            if began := self._began(name, id):  # meanwhile, by the same press
+                return began
+            raise
+        if began := self._began(name, id):
+            return began
         exp = ioc.experiments[0]  # whose logbook gets it
         return self._press(exp, case.model_copy(update={"experiment": exp.name}), ioc, by)  # fmt: skip
+
+    def _began(self, name: str, id: str) -> Optional[Case]:
+        case = self._store.get(id)
+        if case and (case.problem, case.subject.name) != (ONLY_RESTART, name):
+            raise NotNow("that press was for something else: reload the page")
+        return case
 
     def _press(self, exp: Experiment, case: Case, ioc: Target, by: str) -> Case:
         """Save the restart and start it. No await since the offer: two clicks make one restart."""

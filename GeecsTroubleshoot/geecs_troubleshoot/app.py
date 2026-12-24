@@ -63,6 +63,12 @@ class RestartIn(BaseModel):
     _named = field_validator("by")(named)
 
 
+class RestartAloneIn(RestartIn):
+    """What it sends with no case: also the press's own id, the same when it is sent again."""
+
+    id: str = Field(pattern=r"^[0-9a-f]{10,32}$")
+
+
 class CaseOut(Case):
     """A case with what its page needs beside it."""
 
@@ -215,10 +221,10 @@ def _restarts(app: FastAPI, settings: Settings, desk: Desk, store: Store) -> Non
         return await _begun(settings, desk, desk.restart(exp, case, body.by))
 
     @app.post("/api/restart/{host}/{service}", status_code=202)
-    async def press_alone(host: Part, service: Part, body: RestartIn) -> CaseOut:
-        """Restart it; the case that comes back says how it goes."""
+    async def press_alone(host: Part, service: Part, body: RestartAloneIn) -> CaseOut:
+        """Restart it; the case that comes back says how it goes. Sent again, it is the same restart."""
         return await _begun(
-            settings, desk, desk.restart_alone(f"{host}/{service}", body.by)
+            settings, desk, desk.restart_alone(f"{host}/{service}", body.by, body.id)
         )
 
 
