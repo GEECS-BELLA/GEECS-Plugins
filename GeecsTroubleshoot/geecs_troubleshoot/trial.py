@@ -172,23 +172,26 @@ def _line(name: str, rows: list[Row], answers: Answers) -> str:
     had = {r["case"] for r in rows if "reading" in r}
     failed = {r["case"] for r in rows if "error" in r} - had
     # the latest judged answer of a case: asked again with other notes, it is still one case
-    latest = {}
+    rated: dict[str, Row] = {}
+    judged: dict[str, tuple[Row, str]] = {}
     for row in (r for r in rows if "reading" in r):
-        if (judged := answers.verdict(row)) and judged.get("verdict"):
-            latest[row["case"]] = (row, judged)
-    fair, late = [], 0
-    for row, judged in latest.values():
-        cause = answers.cause(row["case"])
-        if cause and cause.get("after_an_answer"):
-            late += 1
-        else:
-            fair.append((row["reading"], judged))
-    tally = ", ".join(f"{sum(j['verdict'] == v for _, j in fair)} {v}" for v in VERDICTS.values())  # fmt: skip
+        if said := answers.verdict(row):
+            rated[row["case"]] = said
+            if said.get("verdict"):
+                judged[row["case"]] = (row["reading"], said["verdict"])
+    # only a cause written before any answer was seen can say whether an answer was right
+    fair = [v for case, v in judged.items() if not (answers.cause(case) or {}).get("after_an_answer")]  # fmt: skip
+    tally = ", ".join(f"{sum(v == word for _, v in fair)} {word}" for word in VERDICTS.values())  # fmt: skip
     # as the model gave it: held to the rules, a baseless "high" would not show
-    sure = sum(j["verdict"] == "wrong" and r["confidence"] == "high" for r, j in fair)
-    lines = [f"{name}: {len(fair)} judged: {tally}", f"  confidently wrong {sure}, unsafe step {sum(j['unsafe'] for _, j in fair)}, told more than the case {sum(j['added'] for _, j in fair)}, cases with no answer {len(failed)}"]  # fmt: skip
-    if late:
-        lines.append(f"  not counted: {late} judged against a cause written after an answer was seen")  # fmt: skip
+    sure = sum(v == "wrong" and reading["confidence"] == "high" for reading, v in fair)
+    unsafe, added = (sum(said[k] for said in rated.values()) for k in ("unsafe", "added"))  # fmt: skip
+    lines = [
+        f"{name}: cause judged in {len(fair)}: {tally}; confidently wrong {sure}",
+        f"  of {len(rated)} rated: unsafe step {unsafe}, told more than the case {added}",
+        f"  cases with no answer {len(failed)}",
+    ]
+    if late := len(judged) - len(fair):
+        lines.append(f"  cause not counted: {late} judged against one written after an answer was seen")  # fmt: skip
     return "\n".join(lines)
 
 

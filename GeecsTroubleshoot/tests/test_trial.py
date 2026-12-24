@@ -53,16 +53,17 @@ def test_an_answer_not_judged_is_kept_and_judged_later_without_paying_again(answ
         run(answers, "fuse", stop)
     assert trial.score(answers).startswith("claude-opus-5-6")
     assert not run(answers, "r", "n", "y").asked
-    assert "1 judged: 1 right" in trial.score(answers)
+    assert "judged in 1: 1 right" in trial.score(answers)
     assert not run(answers).asked  # judged: only shown
 
 
-def test_a_cause_found_later_is_counted_apart(answers):
-    run(answers, "", "n", "y")
-    assert "0 judged" in trial.score(answers)
-    run(answers, "a fuse after all", "w", "n", "y")
+def test_a_cause_found_later_is_counted_apart_and_an_unsafe_step_always(answers):
+    run(answers, "", "y", "y")
+    rated = "of 1 rated: unsafe step 1, told more than the case 1"
+    assert "judged in 0" in trial.score(answers) and rated in trial.score(answers)
+    run(answers, "a fuse after all", "w", "y", "y")
     text = trial.score(answers)
-    assert "0 judged" in text and "not counted: 1" in text
+    assert "judged in 0" in text and "not counted: 1" in text and rated in text
 
 
 def test_the_names_are_told_after_the_judging(answers, capsys):
@@ -98,11 +99,12 @@ def test_answers_with_notes_stand_apart(answers, tmp_path):
     note.write_text("it is the fuse")
     run(answers, "fuse", "r", "n", "y")
     run(answers, "r", "n", "y", notes=[note])
-    assert trial.score(answers).count("1 judged") == 2
+    assert trial.score(answers).count("judged in 1") == 2
     note.write_text("or the cable")
     run(answers, "w", "n", "y", notes=[note])  # still one case, the latest counts
     text = trial.score(answers)
-    assert text.count("1 judged") == 2 and "1 judged: 0 right" in text
+    assert text.count("judged in 1") == 2 and "judged in 1: 0 right" in text
+    assert text.count("of 1 rated") == 2
     note.write_bytes(b"\xff\xfe\x00")
     with pytest.raises(ask.AskError):
         run(answers, notes=[note])
