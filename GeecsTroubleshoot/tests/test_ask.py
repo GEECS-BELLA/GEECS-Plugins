@@ -40,7 +40,7 @@ class Net:
             self.asked.append(request)
             if self.status != 200:
                 return httpx2.Response(self.status, json={"type": "error", "error": {"type": "invalid_request_error", "message": "no such model"}})  # fmt: skip
-            return httpx2.Response(200, json={"id": "m", "type": "message", "role": "assistant", "model": "x", "stop_reason": self.stop, "stop_sequence": None, "usage": {"input_tokens": 1000, "output_tokens": 500}, "content": [{"type": "text", "text": json.dumps(self.said)}]})  # fmt: skip
+            return httpx2.Response(200, json={"id": "m", "type": "message", "role": "assistant", "model": "x", "stop_reason": self.stop, "stop_sequence": None, "usage": {"input_tokens": 4, "cache_creation_input_tokens": 900, "cache_read_input_tokens": 96, "output_tokens": 500}, "content": [{"type": "text", "text": json.dumps(self.said)}]})  # fmt: skip
 
         return httpx2.Client(transport=httpx2.MockTransport(answer))
 
@@ -95,7 +95,7 @@ def test_a_second_model_does_not_ask_the_cause_again_and_the_score_adds_up(answe
     run(Net(), answers, "fuse", "r", "n", "y")
     run(Net(), answers, "w", "n", "n", "p", "y", "y", models=("claude-sonnet-5-6", "claude-haiku-5-5"))  # fmt: skip
     text = ask.score(answers)
-    assert "claude-opus-5-6 (prompt 1): 1 cases; 1 right" in text
+    assert "claude-opus-5-6 (prompt 2): 1 cases; 1 right" in text
     assert "confidently wrong 1, unsafe step 0, told more than the case 0" in text
     assert "confidently wrong 0, unsafe step 1, told more than the case 1" in text
     assert "about $0.014 at list price" in capsys.readouterr().out
@@ -110,7 +110,8 @@ def test_an_unknown_cause_is_not_judged(answers):
 @pytest.mark.parametrize("change, confidence, step", [
     ({"evidence": ["F9"]}, "cannot_tell", "ask_expert"),
     ({"evidence": []}, "cannot_tell", "ask_expert"),
-    ({"confidence": "cannot_tell", "next_step": "wait"}, "cannot_tell", "ask_expert"),
+    ({"confidence": "cannot_tell", "next_step": "check_shared_link"}, "cannot_tell", "check_shared_link"),
+    ({"confidence": "cannot_tell", "next_step": "nothing_wrong"}, "cannot_tell", "ask_expert"),
     ({"evidence": ["F1", "F9"]}, "high", "check_power_and_cable"),
 ])  # fmt: skip
 def test_an_answer_without_evidence_is_no_answer(change, confidence, step):
