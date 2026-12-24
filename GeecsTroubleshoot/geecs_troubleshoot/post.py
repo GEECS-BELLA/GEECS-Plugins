@@ -9,7 +9,7 @@ from typing import Optional
 import httpx
 from geecs_schemas.log_entry import EntryCreate
 
-from geecs_troubleshoot.models import Case, Restart
+from geecs_troubleshoot.models import Case, Restart, day_and_number
 from geecs_troubleshoot.paths import PROBLEMS
 from geecs_troubleshoot.settings import Experiment
 
@@ -44,6 +44,9 @@ def subject_title(case: Case) -> str:
     """The subject as people name it."""
     if case.subject.kind == "scanner":
         return f"{case.experiment} scanner"
+    if case.subject.kind == "scan" and case.scan:
+        day, number = day_and_number(case.scan)
+        return f"{case.experiment} scan {number} of {day:%b} {day.day}, {day.year}"
     if case.subject.kind == "ioc":
         host, _, service = case.subject.name.partition("/")
         return service if host == "services" else f"{service} on {host}"
@@ -53,7 +56,8 @@ def subject_title(case: Case) -> str:
 def body(case: Case, browser_url: str = "") -> str:
     """The post. Its last line holds the case id, which is how a post is found again."""
     picked = PROBLEMS[case.subject.kind][case.problem].title
-    name = "scanner" if case.subject.kind == "scanner" else case.subject.name.split("/")[-1]  # fmt: skip
+    kind = case.subject.kind
+    name = kind if kind in ("scanner", "scan") else case.subject.name.split("/")[-1]
     tags = " ".join(f"#{t}" for t in ("troubleshoot", tag(name)) if t)
     lines = [f"**{plain(subject_title(case))}: {picked}**", ""]
     for f in case.findings:

@@ -185,14 +185,6 @@ def test_an_ioc_the_registry_does_not_name_is_found_by_the_devices_own_name(faci
     )
 
 
-def test_a_failed_scan_is_named_in_its_own_words(facility, serve):
-    client = serve()
-    [scan] = client.get("/api/scans/lab").json()
-    case = finished(client, report(client, "scanner", "lab", "failed", scan=scan["id"]).json()["id"])  # fmt: skip
-    assert texts(case)["scan"] == ("problem", "Scan 7 (noscan 10 shots) ended: failed. U_Cam1 *timed out*")  # fmt: skip
-    assert r"\*timed out\*" in entries(facility)[0]["body_md"]
-
-
 def test_a_down_ioc_says_so(facility, serve):
     facility.status(state="stopped")
     facility.front()

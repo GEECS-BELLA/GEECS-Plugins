@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Optional
+from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -23,11 +24,11 @@ from geecs_web_theme.web import (
     make_templates,
     mount_theme,
 )
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from geecs_troubleshoot import restart
 from geecs_troubleshoot.desk import Desk
-from geecs_troubleshoot.models import Case, Subject, named
+from geecs_troubleshoot.models import Case, Subject, day_and_number, named
 from geecs_troubleshoot.paths import PROBLEMS
 from geecs_troubleshoot.post import Logbook, subject_title
 from geecs_troubleshoot.reads import NotHere, Reads, Unread
@@ -53,6 +54,18 @@ class Report(BaseModel):
 
     _named = field_validator("reporter")(named)
 
+    @model_validator(mode="after")
+    def _scan_named(self) -> "Report":
+        """A case about a scan says which, and no other does."""
+        if (self.subject.kind == "scan") != (self.scan is not None):
+            raise ValueError("a scan is picked for a problem of a scan, and for no other")  # fmt: skip
+        if self.scan:
+            day, number = day_and_number(self.scan)
+            self.scan = (
+                f"{day}/{number}"  # one way to write it: two reports of it are the same
+            )
+        return self
+
 
 class RestartIn(BaseModel):
     """What the restart button sends."""
@@ -75,8 +88,17 @@ class CaseOut(Case):
     title: str
     problem_title: str
     entry_url: str = ""
+    #: The scan's page in the Data Portal.
+    scan_url: str = ""
     #: The logbook does not have one of its restarts yet, and is still tried.
     posting: bool = False
+
+
+def _scan_url(settings: Settings, case: Case) -> str:
+    if case.subject.kind != "scan" or not case.scan or not settings.portal_browser_url:
+        return ""
+    day, number = day_and_number(case.scan)
+    return f"{settings.portal_browser_url}/run/jump/{day}?prefer={number}&experiment={quote(case.experiment)}"  # fmt: skip
 
 
 def _shown(settings: Settings, desk: Desk, case: Case) -> CaseOut:
@@ -85,7 +107,7 @@ def _shown(settings: Settings, desk: Desk, case: Case) -> CaseOut:
     url = f"{exp.logbook_browser_url}/entry/{case.entry_id}" if exp and exp.logbook_browser_url and case.entry_id else ""  # fmt: skip
     rows = PROBLEMS[case.subject.kind]
     picked = rows[case.problem].title if case.problem in rows else case.problem
-    return CaseOut(**case.model_dump(), title=subject_title(case), problem_title=picked, entry_url=url, posting=desk.posting(case))  # fmt: skip
+    return CaseOut(**case.model_dump(), title=subject_title(case), problem_title=picked, entry_url=url, scan_url=_scan_url(settings, case), posting=desk.posting(case))  # fmt: skip
 
 
 def _pages(app: FastAPI, templates: Jinja2Templates, store: Store, chat: bool) -> None:  # fmt: skip
@@ -118,6 +140,12 @@ def _pages(app: FastAPI, templates: Jinja2Templates, store: Store, chat: bool) -
     async def scanner(request: Request, experiment: str, problem: str = "") -> Any:
         return page(request, "scanner", experiment, problem)
 
+    @app.get("/scan/{experiment}", response_class=HTMLResponse)
+    @app.get("/scan/{experiment}/{problem}", response_class=HTMLResponse)
+    async def scan(request: Request, experiment: str, problem: str = "") -> Any:
+        """Which one is in the query, for the page's script: ``?day=2026-12-08&scan=11``."""
+        return page(request, "scan", experiment, problem)
+
     @app.get("/cases/{id}", response_class=HTMLResponse)
     async def case_page(request: Request, id: str) -> Any:
         found = store.get(id)
@@ -130,11 +158,11 @@ async def _reportable(settings: Settings, subject: Subject, subjects: Subjects) 
         raise HTTPException(404, f"{subject.name} is not in the list")
     if row.get("dormant") is not None:
         raise HTTPException(409, f"{subject.name} is off on purpose: {row['dormant'] or 'no reason given'}")  # fmt: skip
-    own = {"device": row.get("experiment", ""), "scanner": subject.name}
+    own = {"device": row.get("experiment", ""), "scanner": subject.name, "scan": subject.name}  # fmt: skip
     return settings.experiment(own.get(subject.kind, "")) or settings.experiments[0]
 
 
-def _api(app: FastAPI, settings: Settings, subjects: Subjects, desk: Desk, store: Store) -> None:  # fmt: skip
+def _api(app: FastAPI, settings: Settings, subjects: Subjects, desk: Desk, store: Store, now: Callable[[], dt.datetime]) -> None:  # fmt: skip
     """The JSON API."""
 
     @app.get("/api/subjects")
@@ -143,23 +171,22 @@ def _api(app: FastAPI, settings: Settings, subjects: Subjects, desk: Desk, store
         return await subjects.listing()
 
     @app.get("/api/scans/{experiment}")
-    async def scans(experiment: str) -> list[dict[str, Any]]:
-        """The scanner's last finished scans."""
+    async def scans(experiment: str, day: Optional[dt.date] = None) -> dict[str, Any]:
+        """A day's scans; of no day given, the last one's that has any."""
         if (exp := settings.experiment(experiment)) is None:
             raise HTTPException(404, f"no experiment {experiment}")
         try:
-            return await subjects.scans(exp)
+            return await subjects.scans(exp, day, now().date())
         except Unread as exc:
             raise HTTPException(502, str(exc)) from exc
 
     @app.post("/api/cases", status_code=201)
     async def report(body: Report, response: Response) -> CaseOut:
         """Open a case; the same report within half an hour answers 200 with the one there is."""
-        if body.problem not in (rows := PROBLEMS[body.subject.kind]):
+        if body.problem not in PROBLEMS[body.subject.kind]:
             raise HTTPException(422, f"no problem {body.problem!r} for this kind")
         exp = await _reportable(settings, body.subject, subjects)
-        scan = body.scan if rows[body.problem].scan else None
-        case, new = desk.open(exp, body.subject, body.problem, scan, body.reporter)  # fmt: skip
+        case, new = desk.open(exp, body.subject, body.problem, body.scan, body.reporter)  # fmt: skip
         if not new:
             response.status_code = 200
         return _shown(settings, desk, case)
@@ -257,7 +284,7 @@ def create_app(
 
     _pages(app, make_templates(_PKG / "templates"), store, bool(settings.chat_url))
 
-    _api(app, settings, subjects, desk, store)
+    _api(app, settings, subjects, desk, store, now)
     if settings.chat_url:
         add_chat(app, settings.chat_url, lambda id: _shown(settings, desk, c) if (c := store.get(id)) else None, chat_transport)  # fmt: skip
     _restarts(app, settings, desk, store)

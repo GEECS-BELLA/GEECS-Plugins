@@ -3,9 +3,11 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const root = document.body.dataset.root, form = $("report");
-  const KINDS = { device: "Device", ioc: "IOC or service", scanner: "Scanner" };
-  const WHICH = { device: "Which device?", ioc: "Which IOC or service?", scanner: "Which scanner?" };
-  const pick = { kind: form.dataset.kind, name: form.dataset.name, experiment: new URLSearchParams(location.search).get("of") || "", problem: form.dataset.problem, scan: "" };
+  const KINDS = { device: "Device", ioc: "IOC or service", scanner: "Scanner", scan: "A scan" };
+  const WHICH = { device: "Which device?", ioc: "Which IOC or service?", scanner: "Which scanner?", scan: "Whose scan?" };
+  const asked = new URLSearchParams(location.search), linked = asked.get("day") || "";
+  /** scan: "2026-12-08/11"; day: the one listed, empty for the last with a scan. */
+  const pick = { kind: form.dataset.kind, name: form.dataset.name, experiment: asked.get("of") || "", problem: form.dataset.problem, day: linked, scan: linked && asked.get("scan") ? `${linked}/${asked.get("scan")}` : "" };
   let lists = null, scans = null, sending = false;
 
   function button(text, on, click, note) {
@@ -22,6 +24,11 @@
     b.addEventListener("click", click);
     return b;
   }
+  /** Scroll a list to the row that is picked in it. */
+  const show = (list) => {
+    const on = $(list).querySelector('[aria-pressed="true"]');
+    if (on) $(list).scrollTop = on.offsetTop - $(list).offsetTop;
+  };
   const big = (b) => { b.className = "btn"; return b; };
   const row = () => lists && pick.kind ? lists[pick.kind].find((r) => r.name === pick.name && (!pick.experiment || r.experiment === pick.experiment)) : undefined;
   const problems = () => {
@@ -32,11 +39,13 @@
 
   function choose(change) {
     Object.assign(pick, change);
-    if (!problem()) { pick.problem = ""; pick.scan = ""; }
+    if (!problem()) pick.problem = "";
+    if (pick.kind !== "scan") { pick.day = ""; pick.scan = ""; }
     const parts = pick.kind && pick.name ? [pick.kind, ...pick.name.split("/"), pick.problem].filter(Boolean) : [];
     // two experiments may have a device of the same name
     const of = lists.scanner.length > 1 && parts.length && pick.experiment ? `?of=${encodeURIComponent(pick.experiment)}` : "";
-    history.replaceState(null, "", `${root}/${parts.map(encodeURIComponent).join("/")}${of}`);
+    const scan = pick.scan ? `?day=${pick.day}&scan=${pick.scan.split("/")[1]}` : "";
+    history.replaceState(null, "", `${root}/${parts.map(encodeURIComponent).join("/")}${of || scan}`);
     $("refused").hidden = true;
     const had = document.activeElement && document.activeElement.closest("fieldset");
     draw();
@@ -54,22 +63,27 @@
     $("names").replaceChildren(...shown.map((r) => {
       const note = r.dormant !== undefined && r.dormant !== null ? "off on purpose" : r.labview ? `${r.type} (LabVIEW)` : (r.type || "").replaceAll("_", " ");
       const of = lists.scanner.length > 1 && r.experiment ? `${r.experiment} · ` : "";
-      return button(r.title || r.name, r === mine, () => choose({ name: r.name, experiment: r.experiment || "", scan: "" }), of + note);
+      return button(r.title || r.name, r === mine, () => choose({ name: r.name, experiment: r.experiment || "", day: "", scan: "" }), of + note);
     }));
     $("none").hidden = shown.length > 0;
   }
 
   async function readScans() {
-    const of = pick.name;
-    scans = { of, rows: [], note: "Reading the last scans" };
+    const of = pick.name, day = pick.day;
+    const mine = scans = { of, day, rows: [], note: "Reading the scans" };
+    let next;
     try {
-      const got = await fetch(`${root}/api/scans/${encodeURIComponent(of)}`);
+      const got = await fetch(`${root}/api/scans/${encodeURIComponent(of)}${day ? `?day=${day}` : ""}`);
       const body = await got.json();
-      scans = { of, rows: got.ok ? body : [], note: got.ok ? "The scanner lists no finished scan" : body.detail };
+      next = got.ok ? { of, day: body.day, rows: body.scans, note: day ? "No scan on this day" : "No scan in the last days" } : { of, day, rows: [], note: typeof body.detail === "string" ? body.detail : "The scans could not be read" };
     } catch (e) {
-      scans = { of, rows: [], note: "The last scans could not be read" };
+      next = { of, day, rows: [], note: "The scans could not be read" };
     }
+    if (scans !== mine) return; // another day was picked meanwhile
+    scans = next;
+    pick.day = scans.day;
     draw();
+    show("scans"); // a link's scan may be far down
   }
 
   function draw() {
@@ -77,7 +91,8 @@
       if (!lists) return;
       $("find").value = "";
       const only = lists && lists[k].length === 1 ? lists[k][0].name : "";
-      choose({ kind: k, name: only, experiment: "", problem: "", scan: "" });
+      scans = null;
+      choose({ kind: k, name: only, experiment: "", problem: "", day: "", scan: "" });
     }))));
     const many = lists && pick.kind && lists[pick.kind];
     $("which").hidden = !many || (many.length === 1 && Boolean(row()));
@@ -88,12 +103,13 @@
     }
     const r = row(), asleep = Boolean(r) && r.dormant !== undefined && r.dormant !== null;
     $("what").hidden = !r || asleep;
-    $("problems").replaceChildren(...problems().map((p) => big(button(p.title, p.id === pick.problem, () => { scans = null; choose({ problem: p.id, scan: "" }); }))));
-    const p = problem(), asks = Boolean(p && p.scan);
+    $("problems").replaceChildren(...problems().map((p) => big(button(p.title, p.id === pick.problem, () => choose({ problem: p.id })))));
+    const p = problem(), asks = Boolean(r) && pick.kind === "scan";
     $("scans-of").hidden = !asks;
     if (asks) {
-      if (!scans || scans.of !== pick.name) { readScans(); }
-      const rows = scans.rows.map((s) => button(s.title, s.id === pick.scan, () => choose({ scan: s.id }), `${s.finished_at ? `${new Date(s.finished_at * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · ` : ""}${s.note}`));
+      if (!scans || scans.of !== pick.name || scans.day !== pick.day) readScans();
+      $("day").value = pick.day;
+      const rows = scans.rows.map((s) => button(s.title, s.id === pick.scan, () => choose({ scan: s.id }), s.note));
       if (!rows.length) { const d = document.createElement("div"); d.className = "dim"; d.textContent = scans.note; rows.push(d); }
       $("scans").replaceChildren(...rows);
     }
@@ -102,8 +118,8 @@
     else if (!pick.kind) need = "Pick what has the problem";
     else if (!r) need = pick.name ? `${pick.name} is not in the list` : "Pick which one";
     else if (asleep) need = `Off on purpose: ${r.dormant || "no reason given"}`;
+    else if (asks && !scans.rows.some((s) => s.id === pick.scan)) need = "Pick the scan";
     else if (!p) need = "Pick what is wrong";
-    else if (asks && scans.rows.length && !pick.scan) need = "Pick the scan";
     else if (!$("who").value.trim()) need = "Add your name";
     $("need").textContent = need;
     $("go").disabled = Boolean(need) || sending;
@@ -138,6 +154,16 @@
   // Enter in the search must not send the report
   $("find").addEventListener("keydown", (ev) => { if (ev.key === "Enter") ev.preventDefault(); });
   $("who").addEventListener("input", draw);
+  const listDay = (day) => choose({ day, scan: "" });
+  const step = (n) => {
+    const d = new Date(`${$("day").value}T12:00`); // noon: no clock change moves it to another day
+    if (Number.isNaN(d.getTime())) return;
+    d.setDate(d.getDate() + n);
+    listDay([d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v) => String(v).padStart(2, "0")).join("-"));
+  };
+  $("day").addEventListener("change", () => { if ($("day").value) listDay($("day").value); });
+  $("day-before").addEventListener("click", () => step(-1));
+  $("day-after").addEventListener("click", () => step(1));
   // Back from the case page may restore this page as it was left
   window.addEventListener("pageshow", (ev) => { sending = false; if (ev.persisted) scans = null; draw(); });
 
@@ -157,8 +183,7 @@
       $("old").hidden = false;
     }
     choose({});
-    const linked = $("names").querySelector('[aria-pressed="true"]');
-    if (linked) $("names").scrollTop = linked.offsetTop - $("names").offsetTop;
+    show("names");
   }
   start();
 })();

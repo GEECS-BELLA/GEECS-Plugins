@@ -8,6 +8,7 @@ small: a subject, a problem, a list of checks.
 | `settings.py` | The environment's keys and their defaults |
 | `reads.py` | Every read of another service (`Reads`), and the GET-only transport |
 | `checks.py` | The checks, and `run` |
+| `scan_checks.py` | The checks of one scan, from the Data Portal's report of its folder |
 | `paths.py` | The problems of each kind and the checks they run |
 | `subjects.py` | The pick lists, with their last good copy |
 | `desk.py`, `store.py` | A case's life; the cases on disk |
@@ -44,6 +45,11 @@ small: a subject, a problem, a list of checks.
   or is off on purpose is the Control Room's judgement (`attention`,
   `unsure`, `dormant`), never decided again here; with one unread, the answer
   is `unknown`. A partial list keeps what the last good one had.
+- **A scan is its day and its number** (`2026-12-08/11`), never a queue item or
+  a run's uid: people say it so, and its folder is found with no catalog. Its
+  folder is read by the Data Portal (`geecs_data_utils.scan_report`); this
+  service has no data share. What the report says is told, and why is left to
+  who looks closer: the whole of it is in the finding's `lines`.
 - **Say what the source says.** `iocs.json` knows a container runs, never that
   its IOC serves; a LabVIEW device's connection is all that is known of it.
 - **An error line in a log is not a fault.** Healthy IOCs print some at every

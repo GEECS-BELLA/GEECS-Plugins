@@ -651,23 +651,6 @@ async def devices_with_faults(ctx: Context) -> list[Finding]:
     return [_faults("devices", roster.rows, roster.problem, "Devices")]
 
 
-async def picked_scan(ctx: Context) -> list[Finding]:
-    """The scan that was picked: how it ended, in the scanner's words."""
-    if ctx.case.scan is None:
-        return []
-    q = await ctx.reads.scanner(ctx.experiment, "queue")
-    row = next((r for r in q.get("finished") or [] if r.get("item_uid") == ctx.case.scan), None)  # fmt: skip
-    if row is None:
-        raise Unread("the scanner no longer lists the scan that was picked")
-    numbers = ", ".join(str(n) for n in row.get("scan_numbers") or []) or "no number"
-    when = f", {dt.datetime.fromtimestamp(row['finished_at']).astimezone():%b %-d %H:%M}" if row.get("finished_at") else ""  # fmt: skip
-    text = f"Scan {numbers}{when} ({row.get('summary') or row.get('plan')}) ended: {row.get('word') or row.get('state')}"  # fmt: skip
-    state = {"ok": "ok", "unknown": "unknown"}.get(row.get("state") or "unknown", "problem")  # fmt: skip
-    if state != "ok" and row.get("detail"):
-        text += f". {row['detail']}"
-    return [Finding(check="scan", state=state, text=text)]
-
-
 async def run(ctx: Context, checks: tuple[Check, ...]) -> list[Finding]:
     """Every check at once, in the order given; one that fails or is slow is ``unknown`` and costs the others nothing."""
 

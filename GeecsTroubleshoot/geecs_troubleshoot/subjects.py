@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import json
 import logging
 from pathlib import Path
@@ -17,8 +18,8 @@ from geecs_troubleshoot.settings import Experiment
 
 logger = logging.getLogger(__name__)
 
-#: Finished scans offered, newest first.
-SCANS = 8
+#: How far back the last day with a scan is looked for.
+SCAN_DAYS = 7
 #: Longer than a Control Room that is still reading at first; a hung mount must not hold up the page.
 LIST_TIMEOUT_S = 15.0
 
@@ -30,11 +31,19 @@ def problems() -> dict[str, list[dict[str, Any]]]:
     """Every kind's buttons, for the page."""
     return {
         kind: [
-            {"id": id, "title": p.title, "cameras": p.cameras, "scan": p.scan}
-            for id, p in rows.items()
+            {"id": id, "title": p.title, "cameras": p.cameras} for id, p in rows.items()
         ]  # fmt: skip
         for kind, rows in PROBLEMS.items()
     }
+
+
+def scan_row(day: dt.date, r: dict[str, Any]) -> dict[str, Any]:
+    """One of the Data Portal's scans as the page lists it."""
+    ended = "running" if r.get("running") else {"fail": "failed", "abort": "aborted"}.get(r["exit_status"], r["exit_status"])  # fmt: skip
+    # none is also what a listing says that does not know
+    shots = f"{r['shots_taken']} shots" if r.get("shots_taken") else ""
+    note = [r.get("time"), ended, shots, " ".join((r.get("description") or "").split())]
+    return {"id": f"{day}/{r['scan_number']}", "number": r["scan_number"], "title": f"Scan {r['scan_number']}", "note": " · ".join(filter(None, note))}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -111,6 +120,7 @@ class Subjects:
             "device": sorted(devices, key=lambda d: d["name"].lower()),
             "ioc": sorted(own + [s for s in lists["services"] if s not in own], key=lambda s: s["name"].lower()) + sorted(lists["iocs"], key=lambda s: s["name"]),
             "scanner": [{"name": e.id, "title": e.name} for e in settings.experiments if e.scanner_url],
+            "scan": [{"name": e.id, "title": e.name} for e in settings.experiments if e.scanner_url],
             "problems": problems(),
             "old": old,
         }  # fmt: skip
@@ -128,14 +138,16 @@ class Subjects:
             row = look()
         return row
 
-    async def scans(self, exp: Experiment) -> list[dict[str, Any]]:
-        """The scanner's last finished scans, newest first."""
-        queue = await self._reads.scanner(exp, "queue")
-        return [
-            {"id": r["item_uid"], "title": f"Scan {', '.join(map(str, r.get('scan_numbers') or [])) or '(no number)'}", "note": f"{r.get('word') or r.get('state')} · {r.get('summary') or r.get('plan') or ''}", "finished_at": r.get("finished_at")}
-            for r in (queue.get("finished") or [])[:SCANS]
-            if r.get("item_uid")
-        ]  # fmt: skip
+    async def scans(self, exp: Experiment, day: Optional[dt.date], today: dt.date) -> Listing:  # fmt: skip
+        """The scans of ``day``, newest first; of none given, those of the last day that has any."""
+        days = [day] if day else [today - dt.timedelta(days=n) for n in range(SCAN_DAYS)]  # fmt: skip
+        rows: list[dict[str, Any]] = []
+        for day in days:
+            if rows := await self._reads.scans(exp, day):
+                break
+        else:
+            day = days[0]
+        return {"day": day.isoformat(), "scans": [scan_row(day, r) for r in rows]}
 
     def _read(self) -> Listing:
         try:

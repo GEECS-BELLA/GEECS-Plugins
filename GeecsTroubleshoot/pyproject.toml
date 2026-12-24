@@ -1,7 +1,7 @@
 [tool.poetry]
 name = "geecs-troubleshoot"
 version = "0.1.0"
-description = "Click what is wrong: read-only checks on a device, an IOC or a scanner, posted to the operations logbook"
+description = "Click what is wrong: read-only checks on a device, an IOC, a scanner or a scan, posted to the operations logbook"
 authors = ["GEECS-BELLA"]
 readme = "README.md"
 packages = [{ include = "geecs_troubleshoot" }]
@@ -33,6 +33,8 @@ pytest-asyncio = ">=0.23"
 geecs-logbook = { path = "../GeecsLogbook", develop = true }
 # The Control Room, DEV-ONLY: the tests' front page is drawn by its own code.
 geecs-control-room = { path = "../GeecsControlRoom", develop = true }
+# The scan report, DEV-ONLY: the tests read real ones, as the Data Portal answers them.
+geecs-data-utils = { path = "../GEECS-Data-Utils", develop = true }
 
 [tool.poetry.scripts]
 geecs-troubleshoot = "geecs_troubleshoot.__main__:main"

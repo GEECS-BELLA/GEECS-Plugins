@@ -1,8 +1,8 @@
 """Settings, from the environment: ``GEECS_TROUBLESHOOT_*`` and the shared site keys beneath.
 
 A facility needs none of its own keys to start: with nothing but
-``GEECS_EXPERIMENT`` the logbook and the scanner are the ones on this machine,
-at their fleet ports, and the Control Room is this machine's where
+``GEECS_EXPERIMENT`` the logbook, the scanner and the Data Portal are the ones
+on this machine, at their fleet ports, and the Control Room is this machine's where
 ``GEECS_CONTROL_ROOM_PORT`` says there is one. A check whose source is not set
 is left out.
 """
@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 _P = "GEECS_TROUBLESHOOT_"
 #: The main experiment's services on a standard services box (docs/platform/fleet_map.md).
-_LOGBOOK, _SCANNER = "http://127.0.0.1:8400", "http://127.0.0.1:8300"
+_LOGBOOK, _SCANNER, _PORTAL = "http://127.0.0.1:8400", "http://127.0.0.1:8300", "http://127.0.0.1:8200"  # fmt: skip
 
 
 class SettingsError(ValueError):
@@ -102,6 +102,9 @@ class Settings:
     #: This machine's Control Room, and the id of the one experiment whose devices it serves itself.
     control_room_url: str = ""
     own_id: str = ""
+    #: The Data Portal, which lists the scans and reads their folders; and as the browser reaches it.
+    portal_url: str = ""
+    portal_browser_url: str = ""
     configs_root: Path | None = None
     ioc_status_file: Path | None = None
     ioc_log_dir: Path | None = None
@@ -142,6 +145,11 @@ class Settings:
             own_id=Experiment(main, "").id,
             state_dir=Path(state),
             control_room_url=_url("CONTROL_ROOM_URL", room) if room else "",
+            portal_url=_url("PORTAL_URL", get("PORTAL_URL") or _PORTAL),
+            # the link the Control Room's own page has
+            portal_browser_url=env.get("GEECS_CONTROL_ROOM_PORTAL_URL", "")
+            .strip()
+            .rstrip("/"),
             configs_root=Path(configs) if configs else None,
             ioc_status_file=Path(status) if status else None,
             ioc_log_dir=Path(logs) if (logs := get("IOC_LOG_DIR")) else None,

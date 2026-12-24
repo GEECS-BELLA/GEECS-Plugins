@@ -20,7 +20,7 @@ from geecs_logbook.app import create_app as create_logbook
 from geecs_troubleshoot.app import create_app
 from geecs_troubleshoot.settings import Settings
 
-ROOM, SCANNER, LOGBOOK = "http://room.test", "http://scanner.test", "http://logbook.test"  # fmt: skip
+ROOM, SCANNER, LOGBOOK, PORTAL = "http://room.test", "http://scanner.test", "http://logbook.test", "http://portal.test"  # fmt: skip
 CAMERA, PUMP, OLD = "U_Cam1", "U_Pump", "U_OldCam"
 
 
@@ -59,7 +59,7 @@ class Facility:
         self.answers[f"{SCANNER}/api/status"] = {"connected": True, "run_word": "idle", "manager_state": "idle", "re_state": "idle", "running_item_uid": None, "readiness": "ready", "tiled_writer": {"state": "ok"}}  # fmt: skip
         self.answers[f"{SCANNER}/api/queue"] = {
             "running": None, "waiting": [],
-            "finished": [{"item_uid": "u1", "state": "failed", "word": "failed", "summary": "noscan 10 shots", "detail": "U_Cam1 *timed out*", "scan_numbers": [7]}],
+            "finished": [],
         }  # fmt: skip
         self.answers[f"{SCANNER}/api/progress"] = {"available": True, "scan_number": None}  # fmt: skip
         self.answers[f"{SCANNER}/api/device-list"] = {"devices": [{"name": CAMERA, "source": "native", "family": "ad_camera_chain", "connected": True}, {"name": PUMP, "source": "gateway", "family": "Pump", "connected": False}]}  # fmt: skip
@@ -125,6 +125,8 @@ class Facility:
             "GEECS_TROUBLESHOOT_LOGBOOK_BROWSER_URLS": "Lab=https://door.test/lab/logbook",
             "GEECS_TROUBLESHOOT_SCANNERS": f"Lab={SCANNER}",
             "GEECS_TROUBLESHOOT_CONTROL_ROOM_URL": ROOM,
+            "GEECS_TROUBLESHOOT_PORTAL_URL": PORTAL,
+            "GEECS_CONTROL_ROOM_PORTAL_URL": "https://door.test/portal/",
             "GEECS_TROUBLESHOOT_BROWSER_URL": "https://door.test/troubleshoot",
             "GEECS_TROUBLESHOOT_IOC_STATUS_FILE": str(self.iocs),
             "GEECS_TROUBLESHOOT_STATE_DIR": str(state),
