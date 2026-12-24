@@ -347,9 +347,9 @@ def test_an_iocs_faulty_device_tells_its_own_state(facility, serve):
     assert texts(case)["device_state"] == ("problem", f"{CAMERA}: Its state is error")
 
 
-@pytest.mark.parametrize("beat, says", [("live", 5), ("unreachable", 0)])
+@pytest.mark.parametrize("beat, says", [("live", 5), ("unreachable", 1)])
 def test_an_ioc_with_many_faulty_devices_is_not_told_over_and_over(facility, serve, beat, says):  # fmt: skip
-    """Three tell their state, the heartbeat's line comes once, the rest are named; an IOC that is down is told by its own findings."""
+    """Three tell their state, the heartbeat's line comes once, the rest are named; of an IOC that does not answer, that alone."""
     names = [f"U_M{n}" for n in range(5)]
     registry = next(facility.root.rglob("panel_devices.yaml"))
     registry.write_text("schema_version: 1\ndevices:\n" + "".join(f"  {n}: {{family: ad_camera_chain, prefix: 'lab:{n}:', ioc: lab-cam1}}\n" for n in names))  # fmt: skip
@@ -362,7 +362,9 @@ def test_an_ioc_with_many_faulty_devices_is_not_told_over_and_over(facility, ser
     case = finished(client, report(client, "ioc", "host1/lab-cam1", "down").json()["id"])  # fmt: skip
     own = [f["text"] for f in case["findings"] if "U_M" in f["text"] and f["check"] != "devices_served"]  # fmt: skip
     assert len(own) == says, own
-    if own:
+    if beat == "unreachable":
+        assert own == ["U_M0: Its IOC's heartbeat is unreachable"]
+    else:
         assert sum("Its IOC is running" in t for t in own) == 1
         assert own[-1].endswith("with a fault too: U_M3, U_M4")
 

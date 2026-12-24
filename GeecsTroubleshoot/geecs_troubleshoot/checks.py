@@ -526,8 +526,8 @@ async def ioc_faults(ctx: Context) -> list[Finding]:
             beat = (await ctx.reads.device(exp, name)).get("heartbeat")
         except Unread:  # ``run`` says so
             beat = None
-        if beat not in (None, "live"):  # the IOC is down: its own findings say it
-            return []
+        if beat not in (None, "live"):  # the IOC's trouble, not the device's
+            return _behind(set(), beat)
         subject = Subject(kind="device", name=name, experiment=exp.id)
         one = Context(ctx.case.model_copy(update={"subject": subject}), exp, ctx.reads, ctx.now)  # fmt: skip
         return await run(one, (device_state, device_message))
@@ -546,7 +546,9 @@ async def ioc_faults(ctx: Context) -> list[Finding]:
         # what the heartbeat says is the IOC's, and once is enough
         beats = {f.text.partition(": ")[2] for f in found if f.check == "heartbeat"}
         found += [f.model_copy(update={"text": f"{name}: {f.text}"}) for f in findings if f.check != "heartbeat" or f.text not in beats]  # fmt: skip
-    if found and (more := [name for _, name in bad[FAULTY:]]):
+    if any(f.check != "heartbeat" for f in found) and (
+        more := [name for _, name in bad[FAULTY:]]
+    ):
         found.append(Finding(check="device_state", state="problem", text=f"Not looked at here, but with a fault too: {named(more)}"))  # fmt: skip
     return found
 
