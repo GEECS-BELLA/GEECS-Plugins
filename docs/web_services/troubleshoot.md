@@ -64,5 +64,20 @@ more after two minutes, then power-cycle the camera. **No answer** means it may 
 before you press again. If the fault is still there after one restart, a second
 seldom helps. A scan started within seconds of the press can lose the device. Each restart is posted to the logbook with your name.
 
+## Investigate with Claude
+
+Where the facility has it, a checked case has a second part. Press
+**Investigate**: Claude looks at the case, the devices as they are now, the IOC
+logs, the hosts and the facility's runbooks, then says what is wrong and what
+to do. It often takes a minute or two, and the answer appears as it is
+written. **Looked at ...** opens the list of what it looked at.
+
+Answer it like a colleague: *the cable and the power are fine, what next?* It
+cannot see lights or cables, so what you tell it helps most.
+
+It can look at anything and change nothing: a restart or a setting it
+recommends is yours to do. It can be wrong, so check what it says shows the
+fault before you act on it. Anyone who opens the case sees the conversation.
+
 Setting it up at a facility:
 [GeecsTroubleshoot's README](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsTroubleshoot/README.md#a-new-facility).

@@ -1,0 +1,14 @@
+{# Claude on this case, a part of case.html: its script draws the conversation from /api/cases/<id>/chat. #}
+<section class="panel" id="claude" data-id="{{ id }}">
+  <header><span class="eyebrow">Investigate with Claude</span><span class="chip" id="chat-state" data-state="running" role="status" hidden>looking</span></header>
+  <div class="body">
+    <p class="dim" id="chat-about">Claude looks at this case, the live state of the devices and hosts, the logs and the runbooks, then says what is wrong and what to do. It can look at anything and change nothing. You can answer it.</p>
+    <div id="turns"></div>
+    <div class="banner" id="chat-refused" data-state="error" role="alert" hidden></div>
+    <form id="say">
+      <div class="field" id="words" hidden><label for="text">Your answer or question</label><textarea id="text" rows="3" maxlength="4000" placeholder="Cable and power are fine. What next?"></textarea></div>
+      <div class="field who"><label for="chat-who">Your name</label><input id="chat-who" autocomplete="name" maxlength="120"></div>
+      <div class="row"><button class="btn primary" id="send">Investigate</button><button class="btn" id="stop" type="button" hidden>Stop</button><span class="dim" id="chat-need"></span></div>
+    </form>
+  </div>
+</section>

@@ -577,13 +577,14 @@ forbidden_modules =
     ophyd
 
 [importlinter:contract:troubleshoot-service-runs-nothing]
-name = The Troubleshoot service imports neither subprocess nor investigate, the command a person runs in their own terminal (other ways to start a program: its test_the_service_starts_no_program)
+name = The Troubleshoot page's process imports neither subprocess nor what starts a Claude session, investigate (a person's terminal) and chat (a process of its own) (other ways to start a program: its test_the_service_starts_no_program)
 type = forbidden
 source_modules =
     geecs_troubleshoot.app
     geecs_troubleshoot.doctor
 forbidden_modules =
     geecs_troubleshoot.investigate
+    geecs_troubleshoot.chat
     subprocess
 
 [importlinter:contract:analysis-worker-edges]

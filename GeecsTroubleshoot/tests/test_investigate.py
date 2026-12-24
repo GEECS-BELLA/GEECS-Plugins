@@ -7,6 +7,7 @@ import os
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -168,10 +169,10 @@ def test_a_link_that_leads_out_of_a_repo_is_not_copied(machine):
 
 
 def test_the_service_starts_no_program():
-    """The import rule sees ``subprocess``; these are the other ways."""
+    """The import rule sees ``subprocess``; these are the other ways. ``chat`` is another process."""
     package = Path(investigate.__file__).parent
     for file in package.glob("*.py"):
-        if file.name != "investigate.py":
+        if file.name not in ("investigate.py", "chat.py"):
             for word in ("create_subprocess", "os.system", "os.popen", "posix_spawn", "os.exec", "multiprocessing"):  # fmt: skip
                 assert word not in file.read_text(), (file.name, word)
 
@@ -203,3 +204,20 @@ def test_an_address_that_is_no_case_starts_nothing(machine, address):
     with pytest.raises(SystemExit) as end:
         main(["investigate", address])
     assert isinstance(end.value.code, str) and not (machine / "argv").exists()
+
+
+def test_git_gets_no_key_and_old_cases_are_taken_away(machine, monkeypatch):
+    """Every session can read the folder; a hook or a filter of a clone could read git's environment."""
+    seen = []
+    run = subprocess.run
+    monkeypatch.setattr(investigate.subprocess, "run", lambda argv, **kw: seen.append((argv[0], kw.get("env"))) or run(argv, **kw))  # fmt: skip
+    work = machine / "home/work"
+    work.mkdir(parents=True)
+    for name, age in (("case-old.json", 2 * 86400), ("case-new.json", 60)):
+        (work / name).write_text("{}")
+        os.utime(work / name, (time.time() - age,) * 2)
+    with pytest.raises(SystemExit):
+        main(["investigate", PAGE])
+    gits = [env for name, env in seen if name == "git"]
+    assert gits and not [k for env in gits for k in env if k not in investigate.KEPT]
+    assert sorted(f.name for f in work.glob("case-*")) == ["case-abc.json", "case-new.json"]  # fmt: skip

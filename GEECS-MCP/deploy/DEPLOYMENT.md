@@ -280,3 +280,17 @@ A setting that is missing is named by the tool that needs it; the rest
 work. A facility without an Ansible inventory writes that file by hand:
 `all: children: ioc_hosts: hosts:`, each host with its `ansible_host`.
 Each host must already be in `known_hosts` (`ssh <account>@<address>` once).
+The hosts need Python 3 and nothing else.
+
+A key that a service uses, not a person, is held to looking by the host
+itself: install `geecs_mcp/look/on_host.py` there as
+`/usr/local/bin/geecs-look` (root's, mode 0755), and put the key in the
+account's `authorized_keys` with it as the forced command:
+
+```
+restrict,from="<the service's machine>",command="/usr/local/bin/geecs-look" ssh-ed25519 AAAA...
+```
+
+Whatever is asked with that key, only `geecs-look` answers. Install it again
+when this package is updated: an older one refuses what it does not know. No
+other key of that service's account may be in the file.

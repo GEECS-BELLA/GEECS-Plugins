@@ -27,23 +27,18 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from geecs_troubleshoot import restart
 from geecs_troubleshoot.desk import Desk
-from geecs_troubleshoot.models import Case, Subject
+from geecs_troubleshoot.models import Case, Subject, named
 from geecs_troubleshoot.paths import PROBLEMS
 from geecs_troubleshoot.post import Logbook, subject_title
 from geecs_troubleshoot.reads import NotHere, Reads, Unread
 from geecs_troubleshoot.settings import Experiment, Settings
 from geecs_troubleshoot.store import Store
 from geecs_troubleshoot.subjects import Subjects
+from geecs_troubleshoot.talk import add_chat
 
 _PKG = Path(__file__).resolve().parent
 #: A host or a service in an address; the two make a subject's name.
 Part = Annotated[str, InPath(max_length=59)]
-
-
-def _a_name(value: str) -> str:
-    if not (name := " ".join(value.split())):
-        raise ValueError("a name is needed")
-    return name
 
 
 class Report(BaseModel):
@@ -56,7 +51,7 @@ class Report(BaseModel):
     scan: Optional[str] = Field(None, max_length=120)
     reporter: str = Field(max_length=120)
 
-    _named = field_validator("reporter")(_a_name)
+    _named = field_validator("reporter")(named)
 
 
 class RestartIn(BaseModel):
@@ -65,7 +60,7 @@ class RestartIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     by: str = Field(max_length=120)
-    _named = field_validator("by")(_a_name)
+    _named = field_validator("by")(named)
 
 
 class CaseOut(Case):
@@ -87,7 +82,7 @@ def _shown(settings: Settings, desk: Desk, case: Case) -> CaseOut:
     return CaseOut(**case.model_dump(), title=subject_title(case), problem_title=picked, entry_url=url, posting=desk.posting(case))  # fmt: skip
 
 
-def _pages(app: FastAPI, templates: Jinja2Templates, store: Store) -> None:
+def _pages(app: FastAPI, templates: Jinja2Templates, store: Store, chat: bool) -> None:  # fmt: skip
     """The pages: the form, which an address may prefill, and a case."""
 
     def page(request: Request, kind: str = "", name: str = "", problem: str = "") -> Any:  # fmt: skip
@@ -120,7 +115,7 @@ def _pages(app: FastAPI, templates: Jinja2Templates, store: Store) -> None:
     @app.get("/cases/{id}", response_class=HTMLResponse)
     async def case_page(request: Request, id: str) -> Any:
         found = store.get(id)
-        return templates.TemplateResponse(request, "case.html", {"id": id, "found": found is not None}, status_code=200 if found else 404)  # fmt: skip
+        return templates.TemplateResponse(request, "case.html", {"id": id, "found": found is not None, "chat": chat}, status_code=200 if found else 404)  # fmt: skip
 
 
 async def _reportable(settings: Settings, subject: Subject, subjects: Subjects) -> Experiment:  # fmt: skip
@@ -232,6 +227,7 @@ def create_app(
     transport: Optional[httpx.AsyncBaseTransport] = None,
     logbook_transport: Optional[httpx.AsyncBaseTransport] = None,
     now: Callable[[], dt.datetime] = lambda: dt.datetime.now().astimezone(),
+    chat_transport: Optional[httpx.AsyncBaseTransport] = None,
 ) -> FastAPI:
     """Build the app; the transports are the tests' seams."""
     reads, logbook = Reads(settings, transport), Logbook(logbook_transport)
@@ -253,9 +249,11 @@ def create_app(
     mount_theme(app)
     app.mount("/static", RevalidatingStaticFiles(directory=str(_PKG / "static")), name="static")  # fmt: skip
 
-    _pages(app, make_templates(_PKG / "templates"), store)
+    _pages(app, make_templates(_PKG / "templates"), store, bool(settings.chat_url))
 
     _api(app, settings, subjects, desk, store)
+    if settings.chat_url:
+        add_chat(app, settings.chat_url, lambda id: _shown(settings, desk, c) if (c := store.get(id)) else None, chat_transport)  # fmt: skip
     _restarts(app, settings, desk, store)
 
     @app.get("/healthz")

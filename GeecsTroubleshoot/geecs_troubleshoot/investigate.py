@@ -1,7 +1,7 @@
 """``geecs-troubleshoot investigate``: a Claude session on one case, that can look at anything and change nothing.
 
 It runs on a person's own machine, in their terminal, with their key: they
-talk with it. It reads this case, the facility's repos and, through the
+talk with it. (``chat`` runs the same session for a case's page.) It reads this case, the facility's repos and, through the
 read-only GEECS-MCP server, the devices, IOCs and hosts. That it changes
 nothing is not left to what it is told: it is started without any tool that
 could (``command``).
@@ -17,6 +17,7 @@ import shutil
 import ssl
 import subprocess
 import tarfile
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +31,10 @@ _P = "GEECS_TROUBLESHOOT_"
 MODELS = ("claude-opus-5-6", "claude-fable-5-2", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-opus-5-5")  # fmt: skip
 #: Claude Code's own tools that the session has: they read, and only below its folder.
 TOOLS = "Read,Grep,Glob"
+#: What git, and a session that a service starts, get of the environment: not the model's key.
+KEPT = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "TZ")
+#: How long a case's file is kept in the session's folder, where every session can read it.
+CASE_S = 86400.0
 
 TOLD = """You help the people who run a laser laboratory find out why a device, its control software or a scan does not work, and what to do about it. You are talking with one of them; they may be standing at the device.
 
@@ -106,8 +111,13 @@ def fetch(address: str, client: httpx.Client) -> dict[str, Any]:
         raise InvestigateError(f"the case could not be read: {exc}") from exc
 
 
+def kept() -> dict[str, str]:
+    """``KEPT``, as they are now."""
+    return {k: os.environ[k] for k in KEPT if k in os.environ}
+
+
 def _git(repo: Path, *words: str) -> str:
-    done = subprocess.run(["git", "-C", str(repo), *words], capture_output=True, text=True)  # fmt: skip
+    done = subprocess.run(["git", "-C", str(repo), *words], env=kept(), capture_output=True, text=True)  # fmt: skip
     if done.returncode:
         hint = f" (try: git -C {repo} remote set-head origin -a)" if "origin/HEAD" in done.stderr else ""  # fmt: skip
         raise InvestigateError(f"{repo}: {done.stderr.strip() or 'git failed'}{hint}")
@@ -138,7 +148,7 @@ def copy(repo: Path, folder: Path) -> tuple[str, str]:
         mark.write_text("")
         shutil.rmtree(there, ignore_errors=True)
         with (
-            subprocess.Popen(["git", "-C", str(repo), "archive", commit], stdout=subprocess.PIPE) as made,
+            subprocess.Popen(["git", "-C", str(repo), "archive", commit], env=kept(), stdout=subprocess.PIPE) as made,
             tarfile.open(fileobj=made.stdout, mode="r|") as tar,
         ):  # fmt: skip
             tar.extractall(there, filter="data")
@@ -166,12 +176,13 @@ def copies(repos: tuple[Path, ...], folder: Path) -> dict[str, str]:
     return made
 
 
-def command(setup: Setup, model: str, first: str) -> list[str]:
+def command(setup: Setup, model: str, *more: str) -> list[str]:
     """Claude Code with nothing that could change anything.
 
     ``--restricted`` with ``--tools``: no shell, no edits, no other agent, and
     files below the session's folder alone; ``dontAsk``: what is not allowed
     here is refused, not offered; the one MCP server is the read-only one.
+    ``more``: the first message, or how to talk with it, never another right.
     """
     # the server has no use for the model's key, nor for asking whether it is the newest;
     # it starts in the session's folder, where a repo named as a module must not be taken for one
@@ -179,7 +190,7 @@ def command(setup: Setup, model: str, first: str) -> list[str]:
     clean = [w for name in unset for w in ("-u", name)] + ["PYTHONSAFEPATH=1", "FASTMCP_CHECK_FOR_UPDATES=off"]  # fmt: skip
     servers = {"mcpServers": {"look": {"command": "/usr/bin/env", "args": [*clean, *setup.look]}}}  # fmt: skip
     return [
-        "claude", first, "--model", model, "--append-system-prompt", TOLD,
+        "claude", *more, "--model", model, "--append-system-prompt", TOLD,
         "--restricted", "--permission-mode", "dontAsk", "--tools", TOOLS, "--allowedTools", "mcp__look",
         "--strict-mcp-config", "--mcp-config", json.dumps(servers),
     ]  # fmt: skip
@@ -200,17 +211,31 @@ def environment(setup: Setup, env: Mapping[str, str] = os.environ) -> dict[str, 
     }
 
 
+def folders(setup: Setup) -> Path:
+    """Make the session's folders, readable by this account alone; the one it works in."""
+    work = setup.home / "work"
+    for folder in (setup.home, setup.home / "claude", work):
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return work
+
+
+def put_case(case: Mapping[str, Any], work: Path) -> str:
+    """Write the case where the session reads it, and take old cases away; the message that starts the investigation."""
+    for old in work.glob("case-*.json"):
+        if time.time() - old.stat().st_mtime > CASE_S:
+            old.unlink(missing_ok=True)
+    file = work / f"case-{case['id']}.json"
+    file.write_text(json.dumps(case, indent=1, ensure_ascii=False), encoding="utf-8")
+    return f"Investigate the case in {file.name}. What is wrong, and what should be done now?"  # fmt: skip
+
+
 def run(address: str, model: str, setup: Setup, client: Optional[httpx.Client] = None) -> int:  # fmt: skip
     """Start the session on the case; its exit code."""
     if model not in MODELS:
         raise InvestigateError(f"not a model offered here: {model}; they are {', '.join(MODELS)}")  # fmt: skip
     case = fetch(address, client or web())
-    work = setup.home / "work"
-    for folder in (setup.home, setup.home / "claude", work):
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    work = folders(setup)
     made = copies(setup.repos, work)
     print("Reads " + ", ".join(f"{n} as of {d}" for n, d in made.items()) + " (git fetch brings newer ones)")  # fmt: skip
-    file = work / f"case-{case['id']}.json"
-    file.write_text(json.dumps(case, indent=1, ensure_ascii=False), encoding="utf-8")
-    first = f"Investigate the case in {file.name}. What is wrong, and what should be done now?"  # fmt: skip
+    first = put_case(case, work)
     return subprocess.run(command(setup, model, first), cwd=work, env=environment(setup)).returncode  # fmt: skip

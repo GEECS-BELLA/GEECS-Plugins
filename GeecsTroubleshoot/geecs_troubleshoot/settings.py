@@ -25,6 +25,14 @@ class SettingsError(ValueError):
     """A required setting is missing or malformed."""
 
 
+def chat_port(env: Mapping[str, str] = os.environ) -> int:
+    """The port of the Claude service, which both it and the page read; 0 where the facility has none."""
+    port = env.get(_P + "CHAT_PORT", "").strip()
+    if port and not port.isdigit():
+        raise SettingsError(f"{_P}CHAT_PORT is not a port: {port!r}")
+    return int(port or 0)
+
+
 def _url(key: str, value: str) -> str:
     parts = urlsplit(value)
     if parts.scheme not in ("http", "https") or not parts.hostname:
@@ -103,6 +111,8 @@ class Settings:
     browser_url: str = ""
     #: Shared services with a health route the front page does not list, by title.
     health_urls: Mapping[str, str] = field(default_factory=dict)
+    #: The Claude service on this machine (``chat.py``); empty: the case page has no such part.
+    chat_url: str = ""
     bind: str = "127.0.0.1"
     port: int = 8950
 
@@ -138,6 +148,7 @@ class Settings:
             restart_socket=Path(s) if (s := get("RESTART_SOCKET")) else None,
             browser_url=_url("BROWSER_URL", b) if (b := get("BROWSER_URL")) else "",
             health_urls=_named(env, "HEALTH_URLS"),
+            chat_url=f"http://127.0.0.1:{chat}" if (chat := chat_port(env)) else "",
             bind=get("BIND") or "127.0.0.1",
             port=int(port),
         )

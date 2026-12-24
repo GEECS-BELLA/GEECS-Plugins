@@ -14,3 +14,13 @@
 .kit .findings .chip{justify-self:start}
 .kit .findings .text{overflow-wrap:anywhere}
 @media(max-width:520px){.kit .findings li{grid-template-columns:minmax(0,1fr);gap:4px}}
+/* The conversation with Claude. */
+.kit .turn{padding:12px 0;border-top:1px solid var(--rule-soft);overflow-wrap:anywhere}
+.kit .turn .said{margin:2px 0 10px;font-weight:600;white-space:pre-wrap}
+.kit .turn details{margin-bottom:10px}
+.kit .turn summary{cursor:pointer}
+.kit .turn h3{font-size:1em;margin:14px 0 6px}
+.kit .turn p,.kit .turn ul,.kit .turn ol{margin:0 0 10px}
+.kit .turn pre{overflow-x:auto;overflow-wrap:normal;padding:10px;background:var(--accent-soft)}
+.kit #say textarea{width:100%}
+.kit #words{margin-bottom:14px}
