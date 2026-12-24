@@ -23,9 +23,11 @@
     $("title").textContent = c.title;
     $("who").textContent = `Reported by ${c.reporter}, ${new Date(c.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
     $("picked").textContent = `Picked: ${c.problem_title}`;
-    const done = c.status === "checked", bad = c.findings.some((f) => f.state === "problem");
-    $("state").dataset.state = !done ? "running" : bad ? "failed" : "unknown";
-    $("state").textContent = !done ? "checking" : bad ? "problem found" : "no fault found";
+    const done = c.status === "checked", has = (s) => c.findings.some((f) => f.state === s);
+    const [state, word] = !done ? ["running", "checking"] : has("problem") ? ["failed", "problem found"]
+      : !has("ok") ? ["unknown", "could not be checked"] : has("unknown") ? ["unknown", "no fault found, not all checked"] : ["ok", "no fault found"];
+    $("state").dataset.state = state;
+    $("state").textContent = word;
     $("findings").replaceChildren(...c.findings.map(finding));
     const posted = $("posted");
     if (!done) posted.textContent = "Checking now. This can take up to half a minute.";
@@ -35,7 +37,7 @@
       a.textContent = "Open the logbook post";
       posted.replaceChildren(a);
     } else if (c.entry_id) posted.textContent = "Posted to the operations logbook.";
-    else posted.textContent = c.post_problem ? `Not in the logbook yet: ${c.post_problem}. It is tried again every minute.` : "Posting to the logbook";
+    else posted.textContent = c.post_problem ? `Not in the logbook yet: ${c.post_problem}. It is tried again every minute for a day.` : "Posting to the logbook";
     return done ? (c.entry_id ? 0 : c.post_problem ? POSTING_S : CHECKING_S) : CHECKING_S;
   }
 

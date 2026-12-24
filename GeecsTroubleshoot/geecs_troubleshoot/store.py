@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import sqlite3
 from pathlib import Path
 from typing import Optional
 
 from geecs_troubleshoot.models import Case
+
+logger = logging.getLogger(__name__)
 
 
 class Store:
@@ -47,8 +50,13 @@ class Store:
 
     def unfinished(self) -> list[Case]:
         """The cases still to check or to post, oldest first."""
-        rows = self._db.execute("SELECT body FROM cases WHERE open = 1 ORDER BY created_at")  # fmt: skip
-        return [Case.model_validate_json(body) for (body,) in rows]
+        cases = []
+        for id, body in self._db.execute("SELECT id, body FROM cases WHERE open = 1 ORDER BY created_at"):  # fmt: skip
+            try:
+                cases.append(Case.model_validate_json(body))
+            except ValueError:  # an older version's: it must not hold up the rest
+                logger.exception("case %s could not be read", id)
+        return cases
 
     def _one(self, sql: str, args: tuple[str, ...]) -> Optional[Case]:
         row = self._db.execute(sql, args).fetchone()

@@ -16,7 +16,9 @@ On a box that already runs the logbook and the scanner, one key in
 GEECS_TROUBLESHOOT_PORT=8950
 ```
 
-then `deploy/bootstrap_host.sh --only troubleshoot`. The experiment is
+and, without a front door on that box, `GEECS_TROUBLESHOOT_BIND=0.0.0.0`: the
+default is for a front door and answers nobody else. Then
+`deploy/bootstrap_host.sh --only troubleshoot`. The experiment is
 `GEECS_EXPERIMENT`; its logbook and scanner are found on this machine at their
 usual ports, and the Control Room by its own `GEECS_CONTROL_ROOM_*` keys.
 
@@ -36,9 +38,10 @@ Each source adds evidence, and a check whose source is not set is left out:
 | Scanner | `GEECS_TROUBLESHOOT_SCANNERS` (default: this box's) | no scanner cases |
 | Control Room | `GEECS_TROUBLESHOOT_CONTROL_ROOM_URL` (default: this box's, by its port key) | a device's connection only: no values, alarms or heartbeat, no shared services |
 | Device registry | `GEECS_CONFIGS_ROOT` (the site's own key) | a device is not matched to its IOC |
-| IOC status file | `GEECS_TROUBLESHOOT_IOC_STATUS_FILE` | no IOC cases, and nothing about a device's IOC |
+| IOC status | the Control Room's; `GEECS_TROUBLESHOOT_IOC_STATUS_FILE` names the file it reads, for when it does not answer | no IOC cases, and nothing about a device's IOC |
 
-The browser addresses, several experiments on one box and extra health routes:
+The browser addresses (without them a post and its case do not link to each
+other), several experiments on one box and extra health routes:
 the keys' comments in `deploy/site.env.example`. Last, link the page where
 operators start: an entry in `GEECS_SURFACES`, and one in the Control Room's
 home file.

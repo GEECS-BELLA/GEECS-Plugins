@@ -10,6 +10,7 @@ is left out.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,8 +52,8 @@ class Experiment:
 
     @property
     def id(self) -> str:
-        """The id the front page gives it: the name in lower case."""
-        return self.name.lower()
+        """The id its Control Room gives it: ``Test Stand 2`` is ``test-stand-2``."""
+        return re.sub(r"[^a-z0-9]+", "-", self.name.lower()).strip("-")
 
 
 def _named(env: Mapping[str, str], key: str) -> dict[str, str]:

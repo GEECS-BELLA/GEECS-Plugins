@@ -5,7 +5,7 @@
   const root = document.body.dataset.root, form = $("report");
   const KINDS = { device: "Device", ioc: "IOC or service", scanner: "Scanner" };
   const WHICH = { device: "Which device?", ioc: "Which IOC or service?", scanner: "Which scanner?" };
-  const pick = { kind: form.dataset.kind, name: form.dataset.name, problem: form.dataset.problem, scan: "" };
+  const pick = { kind: form.dataset.kind, name: form.dataset.name, experiment: "", problem: form.dataset.problem, scan: "" };
   let lists = null, scans = null, sending = false;
 
   function button(text, on, click, note) {
@@ -23,7 +23,7 @@
     return b;
   }
   const big = (b) => { b.className = "btn"; return b; };
-  const row = () => lists && pick.kind ? lists[pick.kind].find((r) => r.name === pick.name) : undefined;
+  const row = () => lists && pick.kind ? lists[pick.kind].find((r) => r.name === pick.name && (!pick.experiment || r.experiment === pick.experiment)) : undefined;
   const problems = () => {
     const r = row();
     return r ? lists.problems[pick.kind].filter((p) => !p.cameras || r.camera) : [];
@@ -51,7 +51,7 @@
     if (mine && !shown.includes(mine)) shown.unshift(mine);
     $("names").replaceChildren(...shown.map((r) => {
       const note = r.dormant !== undefined && r.dormant !== null ? "off on purpose" : r.labview ? `${r.type} (LabVIEW)` : r.type.replaceAll("_", " ");
-      return button(r.title || r.name, r === mine, () => choose({ name: r.name, scan: "" }), note);
+      return button(r.title || r.name, r === mine, () => choose({ name: r.name, experiment: r.experiment || "", scan: "" }), note);
     }));
     $("none").hidden = shown.length > 0;
   }
@@ -73,7 +73,7 @@
     $("kinds").replaceChildren(...Object.entries(KINDS).filter(([k]) => !lists || lists[k].length).map(([k, text]) => big(button(text, pick.kind === k, () => {
       $("find").value = "";
       const only = lists && lists[k].length === 1 ? lists[k][0].name : "";
-      choose({ kind: k, name: only, problem: "", scan: "" });
+      choose({ kind: k, name: only, experiment: "", problem: "", scan: "" });
     }))));
     const many = lists && pick.kind && lists[pick.kind];
     $("which").hidden = !many || (many.length === 1 && Boolean(row()));
@@ -84,7 +84,7 @@
     }
     const r = row(), asleep = Boolean(r) && r.dormant !== undefined && r.dormant !== null;
     $("what").hidden = !r || asleep;
-    $("problems").replaceChildren(...problems().map((p) => big(button(p.title, p.id === pick.problem, () => choose({ problem: p.id, scan: "" })))));
+    $("problems").replaceChildren(...problems().map((p) => big(button(p.title, p.id === pick.problem, () => { scans = null; choose({ problem: p.id, scan: "" }); }))));
     const p = problem(), asks = Boolean(p && p.scan);
     $("scans-of").hidden = !asks;
     if (asks) {
@@ -117,7 +117,7 @@
       const sent = await fetch(`${root}/api/cases`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject: { kind: pick.kind, name: pick.name }, problem: pick.problem, scan: pick.scan || null, reporter }),
+        body: JSON.stringify({ subject: { kind: pick.kind, name: pick.name, experiment: pick.experiment }, problem: pick.problem, scan: pick.scan || null, reporter }),
       });
       const body = await sent.json();
       if (sent.ok) { location.assign(`${root}/cases/${body.id}`); return; }
@@ -135,7 +135,7 @@
   $("find").addEventListener("keydown", (ev) => { if (ev.key === "Enter") ev.preventDefault(); });
   $("who").addEventListener("input", draw);
   // Back from the case page may restore this page as it was left
-  window.addEventListener("pageshow", () => { sending = false; draw(); });
+  window.addEventListener("pageshow", (ev) => { sending = false; if (ev.persisted) scans = null; draw(); });
 
   async function start() {
     $("who").value = window.GeecsOperator ? window.GeecsOperator.get() : "";

@@ -29,6 +29,8 @@ ProtectSystem=full
 ExecStart=@POETRY@ run geecs-troubleshoot
 Restart=on-failure
 RestartSec=5
+# 2: a setting is missing or wrong; a restart would not change it.
+RestartPreventExitStatus=2
 TimeoutStopSec=15
 SyslogIdentifier=geecs-troubleshoot
 

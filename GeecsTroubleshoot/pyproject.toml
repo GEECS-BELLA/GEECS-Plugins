@@ -24,6 +24,8 @@ pytest-asyncio = ">=0.23"
 # The logbook, DEV-ONLY: the contract test posts to its real app. Never
 # imported by the package (the troubleshoot-edges contract).
 geecs-logbook = { path = "../GeecsLogbook", develop = true }
+# The Control Room, DEV-ONLY: the tests' front page is drawn by its own code.
+geecs-control-room = { path = "../GeecsControlRoom", develop = true }
 
 [tool.poetry.scripts]
 geecs-troubleshoot = "geecs_troubleshoot.__main__:main"

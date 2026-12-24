@@ -14,9 +14,10 @@ import datetime as dt
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Optional
 
 from geecs_troubleshoot.models import Case, Finding
-from geecs_troubleshoot.reads import Answer, NotHere, Reads, Unread
+from geecs_troubleshoot.reads import Answer, Device, NotHere, Reads, Unread
 from geecs_troubleshoot.settings import Experiment
 
 logger = logging.getLogger(__name__)
@@ -25,10 +26,14 @@ logger = logging.getLogger(__name__)
 CHECK_TIMEOUT_S = 25.0
 #: An IOC status file older than this says what was, not what is (the front page's limit).
 STATUS_OLD_S = 300
-#: An IOC that started this recently is worth saying first.
-RECENT_S = 3600
 #: Names listed before "and N more".
 NAMED = 6
+#: The longest text of one finding: a source's words are not bounded.
+TEXT_MAX = 1000
+#: A scan with no news for this long may be stuck.
+QUIET_S = 60
+#: What an IOC's container may be while it runs.
+UP = ("running", "bench", "unlisted")
 #: The device module's words for a device or a value that has a fault.
 FAULTS = ("error", "stale", "not answering", "unreachable")
 #: The path segment that stands for a host in a shared service's name.
@@ -70,6 +75,10 @@ def ago(then: dt.datetime, now: dt.datetime) -> str:
 async def device_state(ctx: Context) -> list[Finding]:
     """The device's state word, the values behind it and its heartbeat."""
     body = await ctx.reads.device(ctx.experiment, ctx.case.subject.name)
+    if row := body.get("row"):  # no more is known than the list says
+        kit = "problem" if row.bad else "unknown" if row.unsure else "ok"
+        text = f"Its state is {row.word}" + (f". {row.cause}" if row.cause else "")
+        return [Finding(check="device_state", state=kit, text=text)]
     word = body.get("state") or "unknown"
     if body.get("source") == "gateway":
         note = "This is a LabVIEW device, so little more than its connection can be checked."  # fmt: skip
@@ -80,11 +89,6 @@ async def device_state(ctx: Context) -> list[Finding]:
         else:
             text, state = f"Its connection is not known ({word}). {note}", "unknown"
         return [Finding(check="device_state", state=state, text=text)]
-
-    if body.get("connection_only"):
-        kit = {"live": "ok", "unreachable": "problem"}.get(word, "unknown")
-        said = {"ok": "It is connected", "problem": "It is not connected"}.get(kit, "Its connection is not known")  # fmt: skip
-        return [Finding(check="device_state", state=kit, text=said)]
 
     by_word: dict[str, list[str]] = {}
     for role in body.get("roles") or []:
@@ -97,14 +101,25 @@ async def device_state(ctx: Context) -> list[Finding]:
     state = "problem" if bad else "ok" if word == "live" else "unknown"
     text = f"Its state is {word}" + (f". {causes}" if causes else "")
     found = [Finding(check="device_state", state=state, text=text)]
-    beat = body.get("heartbeat")
+    return _behind({word, *by_word}, body.get("heartbeat")) + found
+
+
+def _behind(words: set[str], beat: Optional[str]) -> list[Finding]:
+    """The IOC's heartbeat, and with it which side of a running IOC the trouble is on."""
     if beat is None:  # its IOC serves none
-        return found
-    if beat == "live":
-        text, state = "Its IOC's heartbeat is current", "ok"
+        return []
+    if beat != "live":
+        state = "problem" if beat in FAULTS else "unknown"
+        return [Finding(check="heartbeat", state=state, text=f"Its IOC's heartbeat is {beat}")]  # fmt: skip
+    if {"not answering", "unreachable"} & words:
+        where = "but the device does not answer it: likely its power, its cable or the device itself"  # fmt: skip
+    elif "error" in words:
+        where = "and reports an error or alarm on the device's values"
+    elif "stale" in words:
+        where = "but gets nothing new: no light or trigger, or the device stopped sending"  # fmt: skip
     else:
-        text, state = f"Its IOC's heartbeat is {beat}", "problem" if beat in FAULTS else "unknown"  # fmt: skip
-    return [*found, Finding(check="heartbeat", state=state, text=text)]
+        return [Finding(check="heartbeat", state="ok", text="Its IOC is running (its heartbeat is current)")]  # fmt: skip
+    return [Finding(check="heartbeat", state="problem", text=f"Its IOC is running, {where}")]  # fmt: skip
 
 
 async def camera_values(ctx: Context) -> list[Finding]:
@@ -124,6 +139,8 @@ async def camera_values(ctx: Context) -> list[Finding]:
 async def locked_settings(ctx: Context) -> list[Finding]:
     """The settings that are refused while a scan holds the device."""
     body = await ctx.reads.device(ctx.experiment, ctx.case.subject.name)
+    if body.get("row"):
+        return []
     writable = [r for r in body.get("roles") or [] if r.get("writable")]
     if not writable:
         return [Finding(check="locked_settings", state="ok", text="It has no setting that can be changed from the pages")]  # fmt: skip
@@ -145,25 +162,22 @@ async def _status(ctx: Context) -> tuple[Answer, dt.datetime]:
 def _service(ctx: Context, host: str, service: Answer, checked: dt.datetime) -> Finding:
     """What Docker says of one IOC's container; it does not say the IOC serves anything."""
     state = service["state"]
-    text, kit = f"Its container on {host} is {state}", "problem"
-    if state in ("running", "bench"):
-        kit = "ok"
-        if service.get("since"):
-            since = dt.datetime.fromisoformat(service["since"])
-            text += f", started {ago(since, ctx.now)} ago"
-            if (ctx.now - since).total_seconds() < RECENT_S:
-                kit = "problem"
-    elif state == "unlisted":
-        text += " (it is not in the host's list of what should run)"
+    if state == "dormant":
+        return Finding(check="container", state="ok", text=f"Its container on {host} is stopped on purpose: its device is off", as_of=checked)  # fmt: skip
+    text = f"Its container on {host} is {'running' if state in UP else state}"
+    if state in UP and service.get("since"):
+        text += f", started {ago(dt.datetime.fromisoformat(service['since']), ctx.now)} ago"  # fmt: skip
+    if state == "unlisted":
+        text += ", though the host's list of what should run does not have it"
     if n := service.get("restarts"):
         text += f", restarted by Docker {n} time{'' if n == 1 else 's'}"
-    return Finding(check="container", state=kit, text=text, as_of=checked)
+    return Finding(check="container", state="ok" if state in UP else "problem", text=text, as_of=checked)  # fmt: skip
 
 
 def _neighbours(host: Answer, own: str, checked: dt.datetime) -> Finding:
     """The rest of the host's services."""
     others = [s for s in host["services"] if s["name"] != own]
-    down = [s["name"] for s in others if s["state"] not in ("running", "bench")]
+    down = [f"{s['name']} ({s['state']})" for s in others if s["state"] not in (*UP, "dormant")]  # fmt: skip
     if not others:
         text = "Nothing else runs on this host"
     elif down:
@@ -197,26 +211,36 @@ def slug(device: str) -> str:
     return device.lower().replace("_", "-")
 
 
-def _faulty(rows: list[Answer]) -> list[str]:
-    """The devices with a fault, dormant ones out."""
-    return [r["name"] for r in rows if r.get("word") != "dormant" and (r.get("alarm") or r.get("word") in FAULTS)]  # fmt: skip
+def _faults(check: str, rows: list[Device], problem: str, who: str, elsewhere: bool = False) -> Finding:  # fmt: skip
+    """Name the devices of ``rows`` with a fault and those not known: "no fault" is said only when every one was read.
+
+    ``elsewhere``: a fault of another device is worth naming and is no fault here.
+    """
+    bad = [r.name for r in rows if r.bad]
+    unsure = [r.name for r in rows if r.unsure]
+    said = [f"{who} with a fault now: {named(bad)}"] if bad else [f"{who} with a fault: none known"]  # fmt: skip
+    if unsure:
+        said.append(f"Not known: {named(unsure)}")
+    if problem:
+        said.append(f"The device list may miss some: {problem}")
+    state = "ok" if bad and elsewhere else "problem" if bad else "unknown" if unsure or problem else "ok"  # fmt: skip
+    return Finding(check=check, state=state, text=". ".join(said))
 
 
 async def other_devices(ctx: Context) -> list[Finding]:
-    """Whether the trouble is this device's alone: the devices sharing its IOC, and how many others have a fault."""
+    """Whether the trouble is this device's alone: the devices sharing its IOC, and the others with a fault."""
     own = ctx.case.subject.name
-    faulty = [n for n in _faulty(await ctx.reads.devices(ctx.experiment)) if n != own]
+    roster = await ctx.reads.roster(ctx.experiment)
+    rows = [r for r in roster.rows if r.name != own]
     try:
         registry = await ctx.reads.ioc_names(ctx.experiment)
     except Unread:
         registry = {}
     ioc = registry.get(own)
-    shared = [n for n, i in registry.items() if ioc and i == ioc and n != own]
-    if both := [n for n in shared if n in faulty]:
-        return [Finding(check="other_devices", state="problem", text=f"Other devices on the same IOC have a fault too: {named(both)}")]  # fmt: skip
-    if faulty:
-        return [Finding(check="other_devices", state="ok", text=f"Other devices with a fault now: {named(faulty)}")]  # fmt: skip
-    return [Finding(check="other_devices", state="ok", text="No other device has a fault")]  # fmt: skip
+    shared = [r.name for r in rows if r.bad and ioc and registry.get(r.name) == ioc]
+    if shared:
+        return [Finding(check="other_devices", state="problem", text=f"Other devices on the same IOC have a fault too: {named(shared)}")]  # fmt: skip
+    return [_faults("other_devices", rows, roster.problem, "Other devices", elsewhere=True)]  # fmt: skip
 
 
 # ---- an IOC or a shared service ----------------------------------------------
@@ -245,15 +269,34 @@ async def ioc_devices(ctx: Context) -> list[Finding]:
     where, _, own = ctx.case.subject.name.partition("/")
     if where == SHARED:
         return []
-    registry = await ctx.reads.ioc_names(ctx.experiment)
-    served = [n for n, ioc in registry.items() if (ioc or slug(n)) == own]
-    if not served:
-        return [Finding(check="devices_served", state="ok", text="The device registry lists no device on it")]  # fmt: skip
-    faulty = [
-        n for n in _faulty(await ctx.reads.devices(ctx.experiment)) if n in served
-    ]
-    text = f"It serves {named(served)}. " + (f"With a fault now: {named(faulty)}" if faulty else "None has a fault")  # fmt: skip
-    return [Finding(check="devices_served", state="problem" if faulty else "ok", text=text)]  # fmt: skip
+    found = []
+    for exp in ctx.reads.settings.experiments:
+        registry = await ctx.reads.ioc_names(exp)
+        if names := {n for n, ioc in registry.items() if (ioc or slug(n)) == own}:
+            roster = await ctx.reads.roster(exp)
+            rows = [r for r in roster.rows if r.name in names]
+            missing = sorted(names - {r.name for r in rows})
+            found.append(_faults("devices_served", rows, f"{named(missing)} not listed" if missing else "", f"It serves {named(sorted(names))}. Those"))  # fmt: skip
+    return found or [Finding(check="devices_served", state="ok", text="The device registry lists no device on it")]  # fmt: skip
+
+
+async def judge_health(reads: Reads, title: str, url: str) -> Finding:
+    """Judge a service's own health route by the front page's rule: a page that says nothing of its health only answers."""
+    try:
+        response = await reads.get(title, url)
+    except Unread as exc:  # its own route: no answer is the finding
+        return Finding(check="health", state="problem", text=str(exc))
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    said = body if isinstance(body, dict) else {}
+    status = str(said.get("status") or "").lower()
+    if said.get("ok") is False or status in ("failed", "error", "down", "unhealthy", "degraded"):  # fmt: skip
+        return Finding(check="health", state="problem", text=f"{title} is up and reports a problem")  # fmt: skip
+    if said.get("ok") is True or status in ("ok", "healthy", "up"):
+        return Finding(check="health", state="ok", text=f"{title} is up")
+    return Finding(check="health", state="unknown", text=f"{title} answers, and does not say how it is")  # fmt: skip
 
 
 async def service_health(ctx: Context) -> list[Finding]:
@@ -262,13 +305,7 @@ async def service_health(ctx: Context) -> list[Finding]:
     if where != SHARED:
         return []
     if url := ctx.reads.settings.health_urls.get(title):
-        try:
-            body = await ctx.reads.json(title, url)
-        except Unread as exc:
-            # its own health route: no answer is the finding
-            return [Finding(check="health", state="problem", text=str(exc))]
-        good = body.get("ok") is not False and str(body.get("status") or "ok").lower() in ("ok", "healthy", "up")  # fmt: skip
-        return [Finding(check="health", state="ok" if good else "problem", text=f"{title} answers" + ("" if good else ", and reports a problem"))]  # fmt: skip
+        return [await judge_health(ctx.reads, title, url)]
     page = await ctx.reads.front_page()
     service = next((s for s in page.get("services") or [] if s["title"] == title), None)
     if service is None or not service.get("health"):
@@ -309,24 +346,30 @@ async def scanner_progress(ctx: Context) -> list[Finding]:
     p = await ctx.reads.scanner(ctx.experiment, "progress")
     if not p.get("available"):
         raise Unread(p.get("detail") or "the scanner gives no progress")
-    if p.get("scan_number") is None:
+    state, number = p.get("state"), p.get("scan_number")
+    if state is None or number is None:
         return []
-    text = f"Scan {p['scan_number']}: {p.get('shots_done') or 0} of {p.get('planned_total') or 'an unknown number of'} shots"  # fmt: skip
-    if p.get("paused_reason"):
-        text += f", paused: {p['paused_reason']}"
-    if waits := p.get("waiting_on"):
-        text += f", waiting on {named(waits) if isinstance(waits, list) else waits}"
-        if p.get("waiting_s") is not None:
-            text += f" for {p['waiting_s']:.0f} s"
-    return [Finding(check="progress", state="problem" if waits or p.get("paused_reason") else "ok", text=text)]  # fmt: skip
+    shots = f"{p.get('shots_done') or 0} of {p.get('planned_total') or 'an unknown number of'} shots"  # fmt: skip
+    if state not in ("running", "paused"):
+        ended = p.get("exit_status") or state
+        return [Finding(check="progress", state="ok" if state == "done" else "problem", text=f"The last scan, {number}, ended after {shots}: {ended}")]  # fmt: skip
+    if state == "paused":
+        why = f": {p['paused_reason']}" if p.get("paused_reason") else ""
+        return [Finding(check="progress", state="problem", text=f"Scan {number} is paused after {shots}{why}")]  # fmt: skip
+    text, quiet = f"Scan {number} is running: {shots}", True
+    if p.get("updated_at"):
+        last = dt.datetime.fromtimestamp(p["updated_at"], dt.timezone.utc)
+        quiet = (ctx.now - last).total_seconds() > QUIET_S
+        text += f", last news {ago(last, ctx.now)} ago"
+    if p.get("waiting_on"):
+        text += f". The last device to deliver in the latest shot was {p['waiting_on']}"
+    return [Finding(check="progress", state="unknown" if quiet else "ok", text=text)]
 
 
 async def devices_with_faults(ctx: Context) -> list[Finding]:
     """The experiment's devices with a fault: a scan that needs one cannot run."""
-    faulty = _faulty(await ctx.reads.devices(ctx.experiment))
-    if not faulty:
-        return [Finding(check="devices", state="ok", text="No device has a fault")]
-    return [Finding(check="devices", state="problem", text=f"Devices with a fault now: {named(faulty)}")]  # fmt: skip
+    roster = await ctx.reads.roster(ctx.experiment)
+    return [_faults("devices", roster.rows, roster.problem, "Devices")]
 
 
 async def picked_scan(ctx: Context) -> list[Finding]:
@@ -340,10 +383,10 @@ async def picked_scan(ctx: Context) -> list[Finding]:
     numbers = ", ".join(str(n) for n in row.get("scan_numbers") or []) or "no number"
     when = f", {dt.datetime.fromtimestamp(row['finished_at']).astimezone():%b %-d %H:%M}" if row.get("finished_at") else ""  # fmt: skip
     text = f"Scan {numbers}{when} ({row.get('summary') or row.get('plan')}) ended: {row.get('word') or row.get('state')}"  # fmt: skip
-    good = row.get("state") == "ok"
-    if not good and row.get("detail"):
+    state = {"ok": "ok", "unknown": "unknown"}.get(row.get("state") or "unknown", "problem")  # fmt: skip
+    if state != "ok" and row.get("detail"):
         text += f". {row['detail']}"
-    return [Finding(check="scan", state="ok" if good else "problem", text=text)]
+    return [Finding(check="scan", state=state, text=text)]
 
 
 async def run(ctx: Context, checks: tuple[Check, ...]) -> list[Finding]:
@@ -366,4 +409,5 @@ async def run(ctx: Context, checks: tuple[Check, ...]) -> list[Finding]:
             return lost("the answer was not in the expected form")
 
     found = await asyncio.gather(*(one(c) for c in checks))
-    return [f for findings in found for f in findings]
+    # an escaped character is a few in the post, and the entry has a limit
+    return [f.model_copy(update={"text": f.text[:TEXT_MAX]}) for findings in found for f in findings]  # fmt: skip

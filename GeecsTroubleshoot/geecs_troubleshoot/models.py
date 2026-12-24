@@ -22,6 +22,8 @@ class Subject(BaseModel):
 
     kind: Kind
     name: str = Field(min_length=1, max_length=120)
+    #: A device's experiment id, where two experiments may have the same name.
+    experiment: str = Field("", max_length=120)
 
 
 class Finding(BaseModel):
@@ -52,5 +54,5 @@ class Case(BaseModel):
     status: Literal["checking", "checked"] = "checking"
     findings: list[Finding] = []
     entry_id: Optional[str] = None
-    #: Why the post is not in the logbook yet; it is tried again.
+    #: Why the post is not in the logbook; it is tried again for a day.
     post_problem: str = ""

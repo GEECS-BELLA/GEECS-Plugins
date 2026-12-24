@@ -6,9 +6,11 @@ import asyncio
 import json
 import logging
 from pathlib import Path
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Optional
 
-from geecs_troubleshoot.checks import SHARED
+from geecs_troubleshoot.checks import SHARED, named
+from geecs_troubleshoot.models import Subject
 from geecs_troubleshoot.paths import PROBLEMS
 from geecs_troubleshoot.reads import NotHere, Reads, Unread
 from geecs_troubleshoot.settings import Experiment
@@ -33,56 +35,92 @@ def problems() -> dict[str, list[dict[str, Any]]]:
     }
 
 
+@dataclass(frozen=True)
+class Part:
+    """One source's rows; ``problem``: why some are missing, those whose names start with one of ``missing``."""
+
+    rows: list[dict[str, Any]]
+    problem: str = ""
+    missing: tuple[str, ...] = ("",)
+
+
 class Subjects:
     """The lists, and the last good copy of each on disk: a source that is down must not take away its own entry."""
 
     def __init__(self, reads: Reads) -> None:
         self._reads = reads
         self._copy: Path = reads.settings.state_dir / "lists.json"
+        self._kept = self._read()
+        #: The lists as last given.
+        self.last: Listing = {}
 
-    async def _devices(self, exp: Experiment) -> list[dict[str, Any]]:
-        rows = await self._reads.devices(exp)
-        return [
-            {"name": r["name"], "experiment": exp.id, "type": r.get("family") or "", "camera": r.get("kind") == "camera" or "camera" in (r.get("family") or "").lower(), "labview": r.get("kind") == "settables", "dormant": r.get("cause", "") if r.get("word") == "dormant" else None}
-            for r in rows
+    async def _devices(self, exp: Experiment) -> Part:
+        roster = await self._reads.roster(exp)
+        rows = [
+            {"name": r.name, "experiment": exp.id, "type": r.family, "camera": r.kind == "camera" or "camera" in r.family.lower(), "labview": r.kind == "settables", "dormant": r.dormant}
+            for r in roster.rows
         ]  # fmt: skip
+        return Part(rows, roster.problem)
 
-    async def _iocs(self) -> list[dict[str, Any]]:
+    async def _iocs(self) -> Part:
         body = await self._reads.iocs()
-        return [{"name": f"{h['host']}/{s['name']}", "type": "IOC"} for h in body["hosts"] for s in h["services"]]  # fmt: skip
+        rows = [{"name": f"{h['host']}/{s['name']}", "type": "IOC"} for h in body["hosts"] for s in h["services"]]  # fmt: skip
+        silent = [h["host"] for h in body["hosts"] if not h["ok"]]
+        # a silent host's services are not named: they stay from the last good list
+        return Part(rows, f"not answering: {named(silent)}" if silent else "", tuple(f"{h}/" for h in silent))  # fmt: skip
 
-    async def _services(self) -> list[dict[str, Any]]:
+    async def _services(self) -> Part:
         page = await self._reads.front_page()
-        return [{"name": f"{SHARED}/{s['title']}", "type": "service"} for s in page.get("services") or [] if s.get("health")]  # fmt: skip
+        return Part([{"name": f"{SHARED}/{s['title']}", "type": "service"} for s in page.get("services") or [] if s.get("health")])  # fmt: skip
 
     async def listing(self) -> Listing:
-        """The devices and the IOCs, each source's part from its last good copy when it does not answer (``old`` says which)."""
-        parts = {f"devices {e.id}": self._devices(e) for e in self._reads.settings.experiments}  # fmt: skip
+        """Read the devices and the IOCs; what a source could not give now comes from its last good copy, and ``old`` says why."""
+        settings = self._reads.settings
+        parts = {f"devices {e.id}": self._devices(e) for e in settings.experiments}
         parts |= {"iocs": self._iocs(), "services": self._services()}
         answers = await asyncio.gather(*parts.values(), return_exceptions=True)
-        kept = await asyncio.to_thread(self._read)
-        lists, old, fresh = {}, [], dict(kept)
+        lists: Listing = {}
+        old = []
         for key, answer in zip(parts, answers):
-            if isinstance(answer, NotHere):
+            kept = self._kept.get(key, [])
+            if isinstance(answer, Part):
+                names = {r["name"] for r in answer.rows}
+                more = [r for r in kept if r["name"] not in names and r["name"].startswith(answer.missing)] if answer.problem else []  # fmt: skip
+                lists[key] = answer.rows + more
+                if answer.problem:
+                    old.append(answer.problem)
+            elif isinstance(answer, NotHere):
                 lists[key] = []
-            elif isinstance(answer, BaseException):
+            else:
                 if not isinstance(answer, Unread):
                     logger.error("the list %s failed", key, exc_info=answer)
-                lists[key] = kept.get(key, [])
+                lists[key] = kept
                 old.append(str(answer) if isinstance(answer, Unread) else f"{key} could not be read")  # fmt: skip
-            else:
-                lists[key] = fresh[key] = answer
-        if fresh != kept:
-            await asyncio.to_thread(self._write, fresh)
-        own = [{"name": f"{SHARED}/{t}", "type": "service"} for t in self._reads.settings.health_urls]  # fmt: skip
-        devices = [d for e in self._reads.settings.experiments for d in lists[f"devices {e.id}"]]  # fmt: skip
-        return {
+        if lists != self._kept:
+            self._kept = lists
+            self._write(lists)
+        own = [{"name": f"{SHARED}/{t}", "type": "service"} for t in settings.health_urls]  # fmt: skip
+        devices = [d for e in settings.experiments for d in lists[f"devices {e.id}"]]
+        self.last = {
             "device": sorted(devices, key=lambda d: d["name"].lower()),
             "ioc": sorted(own + [s for s in lists["services"] if s not in own], key=lambda s: s["name"].lower()) + sorted(lists["iocs"], key=lambda s: s["name"]),
-            "scanner": [{"name": e.id, "title": e.name} for e in self._reads.settings.experiments if e.scanner_url],
+            "scanner": [{"name": e.id, "title": e.name} for e in settings.experiments if e.scanner_url],
             "problems": problems(),
             "old": old,
         }  # fmt: skip
+        return self.last
+
+    async def find(self, subject: Subject) -> Optional[dict[str, Any]]:
+        """Find the subject's row, in the lists last given first: a slow source must not hold up a report."""
+
+        def look() -> Optional[dict[str, Any]]:
+            rows = self.last.get(subject.kind, [])
+            return next((r for r in rows if r["name"] == subject.name and subject.experiment in ("", r.get("experiment", ""))), None)  # fmt: skip
+
+        if (row := look()) is None:
+            await self.listing()
+            row = look()
+        return row
 
     async def scans(self, exp: Experiment) -> list[dict[str, Any]]:
         """The scanner's last finished scans, newest first."""
@@ -101,6 +139,10 @@ class Subjects:
             return {}
 
     def _write(self, lists: Listing) -> None:
+        """Keep the copy; one that cannot be written costs the next start its fallback and nothing now."""
         fresh = self._copy.with_suffix(".new")
-        fresh.write_text(json.dumps(lists), encoding="utf-8")
-        fresh.replace(self._copy)
+        try:
+            fresh.write_text(json.dumps(lists), encoding="utf-8")
+            fresh.replace(self._copy)
+        except OSError:
+            logger.exception("the lists were not kept")

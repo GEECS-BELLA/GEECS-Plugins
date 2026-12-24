@@ -22,7 +22,7 @@ from geecs_web_theme.web import (
     make_templates,
     mount_theme,
 )
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from geecs_troubleshoot.desk import Desk
 from geecs_troubleshoot.models import Case, Subject
@@ -31,7 +31,7 @@ from geecs_troubleshoot.post import Logbook, subject_title
 from geecs_troubleshoot.reads import Reads, Unread
 from geecs_troubleshoot.settings import Experiment, Settings
 from geecs_troubleshoot.store import Store
-from geecs_troubleshoot.subjects import Listing, Subjects
+from geecs_troubleshoot.subjects import Subjects
 
 _PKG = Path(__file__).resolve().parent
 
@@ -44,7 +44,14 @@ class Report(BaseModel):
     subject: Subject
     problem: str
     scan: Optional[str] = Field(None, max_length=120)
-    reporter: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    reporter: str = Field(max_length=120)
+
+    @field_validator("reporter")
+    @classmethod
+    def _named(cls, value: str) -> str:
+        if not (name := " ".join(value.split())):
+            raise ValueError("a name is needed")
+        return name
 
 
 class CaseOut(Case):
@@ -95,10 +102,9 @@ def _pages(app: FastAPI, templates: Jinja2Templates, store: Store) -> None:
         return templates.TemplateResponse(request, "case.html", {"id": id, "found": found is not None}, status_code=200 if found else 404)  # fmt: skip
 
 
-def _reportable(settings: Settings, subject: Subject, lists: Listing) -> Experiment:
+async def _reportable(settings: Settings, subject: Subject, subjects: Subjects) -> Experiment:  # fmt: skip
     """Return the experiment whose logbook takes the case; refuse a subject no list has, or one off on purpose."""
-    row = next((r for r in lists[subject.kind] if r["name"] == subject.name), None)
-    if row is None:
+    if (row := await subjects.find(subject)) is None:
         raise HTTPException(404, f"{subject.name} is not in the list")
     if row.get("dormant") is not None:
         raise HTTPException(409, f"{subject.name} is off on purpose: {row['dormant'] or 'no reason given'}")  # fmt: skip
@@ -129,9 +135,9 @@ def _api(app: FastAPI, settings: Settings, subjects: Subjects, desk: Desk, store
         """Open a case; the same report within half an hour answers 200 with the one there is."""
         if body.problem not in (rows := PROBLEMS[body.subject.kind]):
             raise HTTPException(422, f"no problem {body.problem!r} for this kind")
-        exp = _reportable(settings, body.subject, await subjects.listing())
+        exp = await _reportable(settings, body.subject, subjects)
         scan = body.scan if rows[body.problem].scan else None
-        case, new = desk.open(exp, body.subject, body.problem, scan, " ".join(body.reporter.split()))  # fmt: skip
+        case, new = desk.open(exp, body.subject, body.problem, scan, body.reporter)  # fmt: skip
         if not new:
             response.status_code = 200
         return _shown(settings, case)

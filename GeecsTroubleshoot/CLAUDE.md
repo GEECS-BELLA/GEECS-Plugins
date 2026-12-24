@@ -27,6 +27,10 @@ small: a subject, a problem, a list of checks.
   answer, or is too old, is `unknown` with the reason. A source the facility
   has not set raises `NotHere` and its checks are left out. The one exception
   is a shared service's own health route: no answer there is the finding.
+- **"No fault" needs every device read.** Which device has a fault, is unsure
+  or is off on purpose is the Control Room's judgement (`attention`,
+  `unsure`, `dormant`), never decided again here; with one unread, the answer
+  is `unknown`. A partial list keeps what the last good one had.
 - **Say what the source says.** `iocs.json` knows a container runs, never that
   its IOC serves; a LabVIEW device's connection is all that is known of it.
 - **One case, one entry.** The case id is in the post, and an entry is looked
