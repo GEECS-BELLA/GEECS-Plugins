@@ -63,7 +63,7 @@
     consoleSeq: 0, epoch: null,
     formable: true, formableNote: "",
     pendingPreset: null, pendingAck: [],
-    devices: [], calibration: null,
+    devices: [],
     settables: [], settablesNote: "", readbackVar: null, readbackTimer: null,
     tail: "scanlog", logFolder: null, logLines: [], consoleLines: [],
     failureShown: null
@@ -512,7 +512,7 @@
     }
     var recent = $("recent");
     recent.textContent = "";
-    // Scans only: a move, an action or a calibration opens no run and has no
+    // Scans only: a move or a setup opens no run and has no
     // scan number, so it belongs in the queue table, not in "Recent".
     q.finished.filter(function (r) { return r.scan_numbers && r.scan_numbers.length; }).slice(0, 6).forEach(function (r) {
       var a = document.createElement("a");
@@ -705,18 +705,17 @@
       api("/api/scan-variables"),
       api("/api/configs/trigger_profiles"),
       api("/api/devices").catch(function () { return []; }),
-      api("/api/calibration").catch(function (e) { return { stored: false, detail: e.message }; }),
       api("/api/settables").catch(function (e) { return { items: [], source: "?", detail: e.message }; }),
       api("/api/configs/optimizer_configs").catch(function (e) { return { names: [], detail: e.message }; })
     ]).then(function (res) {
       S.presets = res[0].names; S.variables = res[1]; S.triggers = res[2].names;
-      S.devices = res[3]; S.calibration = res[4];
+      S.devices = res[3];
       var optimizers = $("optimizer-config");
       optimizers.textContent = ""; optimizers.appendChild(option("", "Choose an optimizer…"));
-      res[6].names.forEach(function (n) { optimizers.appendChild(option(n, n)); });
-      renderOptimizerAvailability(res[6]);
-      S.settables = res[5].items || []; S.settablesNote = res[5].detail || "";
-      renderDeviceLists(); renderCalibration(); renderIdleGates();
+      res[5].names.forEach(function (n) { optimizers.appendChild(option(n, n)); });
+      renderOptimizerAvailability(res[5]);
+      S.settables = res[4].items || []; S.settablesNote = res[4].detail || "";
+      renderDeviceLists(); renderIdleGates();
       renderPresetList();
       var tr = $("trig"); tr.textContent = "";
       tr.appendChild(option("", "— none —"));
@@ -815,7 +814,7 @@
     (doc.devices || []).forEach(function (d) { body.appendChild(deviceRow(d.device, d.save_images !== false, d.required !== false)); });
     noDevicesNote();
     if (shape === "optimize") { setSelect("optimizer-config", kw.optimizer_config || ""); loadOptimizer(kw); }
-    recalc(); renderCalibration();
+    recalc();
   }
   function deviceRow(name, saveImages, required) {
     var tr = document.createElement("tr");
@@ -826,7 +825,7 @@
     var rm = document.createElement("button");
     rm.type = "button"; rm.className = "btn sm ghost rm"; rm.textContent = "remove";
     rm.setAttribute("aria-label", "remove " + name);
-    rm.addEventListener("click", function () { tr.remove(); noDevicesNote(); recalc(); renderCalibration(); });
+    rm.addEventListener("click", function () { tr.remove(); noDevicesNote(); recalc(); });
     tr.appendChild(td(rm));
     return tr;
   }
@@ -1019,7 +1018,7 @@
         tr.querySelector("button").textContent = "required";
       }
     });
-    noDevicesNote(); renderCalibration();
+    noDevicesNote();
   }
 
   function loadOptimizer(overrides) {
@@ -1218,7 +1217,7 @@
 
   /* ------------------------------------------------- idle-only items */
 
-  // A move or a calibration is a queue item that runs by itself
+  // A move is a queue item that runs by itself
   // as soon as it is added: allowed only while nothing runs or waits. The
   // server judges it (the status's idle_blocker, the verbs' own refusal).
   function idle() {
@@ -1242,9 +1241,6 @@
     $("btn-move").title = mvName && !mvKnown ? "no settable named " + mvName : why;
     var mvWord = ok ? "idle" : (why || "held");
     setChip($("mv-chip"), ok ? K.ok : K.unknown, mvWord, why);
-    var twoDevices = tableDevices().length >= 2;
-    $("cal-check").disabled = !ok || !twoDevices; $("cal-measure").disabled = !ok || !twoDevices;
-    $("cal-check").title = $("cal-measure").title = why || (twoDevices ? "" : "needs two devices in the New scan table");
   }
   function itemQueued(out) {
     $("verb-note").textContent = "Queued: " + out.summary;
@@ -1382,49 +1378,6 @@
       .catch(itemRefused).then(renderIdleGates);
   });
 
-  /* ---- calibration */
-  function renderCalibration() {
-    var c = S.calibration;
-    var devs = tableDevices().map(function (d) { return d.device; });
-    $("cal-set").textContent = devs.length ? "Over the " + devs.length + " device" + (devs.length === 1 ? "" : "s") + " in the New scan table: " + devs.join(", ") : "Over the devices in the New scan table (none yet).";
-    if (!c) return;
-    if (!c.stored) {
-      setChip($("cal-chip"), K.unknown, "not measured", c.detail || "");
-      $("cal-devices").textContent = "—"; $("cal-when").textContent = c.detail || "no shot_offsets.yaml";
-      $("cal-max").textContent = "—"; $("cal-max-dev").textContent = "";
-    } else {
-      setChip($("cal-chip"), K.ok, "stored", c.path);
-      $("cal-devices").textContent = c.devices.length;
-      $("cal-when").textContent = (c.measured_at ? "measured " + c.measured_at.slice(0, 16).replace("T", " ") : "date unknown") + (c.trigger_profile ? " · " + c.trigger_profile : "");
-      $("cal-max").textContent = c.max_offset_s == null ? "—" : c.max_offset_s.toFixed(3) + " s";
-      $("cal-max-dev").textContent = c.max_offset_device || "";
-    }
-    renderIdleGates();
-  }
-  function calibrationBody() {
-    return {
-      devices: tableDevices().map(function (d) { return d.device; }),
-      trigger_profile: $("trig").value || null,
-      operator: operator()
-    };
-  }
-  $("cal-check").addEventListener("click", function () {
-    post("/api/calibration/check", calibrationBody()).then(itemQueued).catch(itemRefused).then(renderIdleGates);
-  });
-  $("cal-measure").addEventListener("click", function () {
-    var n = parseInt($("cal-shots").value, 10) || 10, write = !!$("cal-write").value;
-    $("dlg-measure-text").textContent = "Drives the trigger box OFF, waits the set quiet, then fires " + n + " single shots and reads every device's timestamp. "
-      + (write ? "The result REPLACES shot_offsets.yaml in the configs tree (a commit is still yours) and reaches the worker at its NEXT environment open, not this session's scans." : "The result is reported only; nothing is written.");
-  });
-  $("do-measure").addEventListener("click", function () {
-    window.GeecsKit.confirm($("dlg-measure")).close();
-    var body = calibrationBody();
-    body.shots = parseInt($("cal-shots").value, 10) || 10;
-    body.write = !!$("cal-write").value;
-    post("/api/calibration/measure", body).then(itemQueued).catch(itemRefused).then(renderIdleGates);
-  });
-  $("devs").addEventListener("change", renderCalibration);
-
   /* ------------------------------------------------------------ drawers */
 
   /* ---- add device */
@@ -1469,7 +1422,7 @@
     names.forEach(function (name) { $("devs").appendChild(deviceRow(name, true, true)); });
     noDevicesNote();
     $("devices-eyebrow").textContent = "devices · " + (S.presetName ? "preset " + S.presetName + " + " : "") + "edited";
-    recalc(); renderCalibration();
+    recalc();
   }
 
   /* ---- save as preset */

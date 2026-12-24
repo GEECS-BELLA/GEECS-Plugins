@@ -7,7 +7,6 @@ Layout under the state directory::
     live/       the live checkout: a detached worktree at an accepted commit of
                 main, the configs root every Linux service reads
     staging/    one throwaway worktree per edit, removed when the edit ends
-    inbox/      the worker's write root (shot offsets), see ``inbox.py``
 
 The bare repository's own ``refs/heads/<branch>`` is the **accepted** main:
 the commit the live checkout is at. The share's clone fast-forwards from it
@@ -182,7 +181,6 @@ class ConfigsRepository:
         self.bare = self.state_dir / "repo.git"
         self.live = self.state_dir / "live"
         self.staging_dir = self.state_dir / "staging"
-        self.inbox = self.state_dir / "inbox"
         self.lock = threading.RLock()
         self.share_lock = threading.Lock()
         #: ``time.monotonic()`` of the last fetch that answered (0: none yet).
@@ -258,7 +256,6 @@ class ConfigsRepository:
             for stale in self.staging_dir.iterdir():
                 self._remove_worktree(stale)
             self.git("worktree", "prune")
-            self.inbox.mkdir(exist_ok=True)
 
     # ------------------------------------------------------------ the live
 
@@ -446,7 +443,7 @@ class ConfigsRepository:
 
         ``on_moved(old, new)`` is called when the push races another commit
         that changed this file: the save passes one that raises
-        :class:`BaseMoved`; the inbox passes none, so the measurement wins.
+        :class:`BaseMoved`; with none, this edit wins.
         On success the live checkout is fast-forwarded (a failure there is
         logged, and the next sync catches up). :class:`PushFailed` when the
         push did not land; :class:`Vetoed` when the commit, on its base, is

@@ -146,7 +146,7 @@ class StatusOut(BaseModel):
     )
     idle_blocker: Optional[str] = Field(
         default=None,
-        description="Why an idle-only item (a move, a calibration, Set to best) is refused now, in one shared sentence (each verb's refusal names that verb); null when allowed",
+        description="Why an idle-only item (a move, Set to best) is refused now, in one shared sentence (each verb's refusal names that verb); null when allowed",
     )
     reopen_blocker: Optional[str] = Field(
         default=None,
@@ -445,7 +445,7 @@ class MoveIn(BaseModel):
 
 
 class ItemOut(BaseModel):
-    """A queued non-scan item: a move or a calibration."""
+    """A queued non-scan item: a move or Set to best."""
 
     item_uid: Optional[str] = None
     message: str = ""
@@ -488,49 +488,6 @@ class SetupDiffOut(BaseModel):
     rows: list[SetupDiffRow]
     changes: int = Field(description="Rows whose readback differs")
     unread: int = Field(description="Rows whose readback did not answer")
-
-
-class CalibrationDeviceOut(BaseModel):
-    """One device's stored drain offset."""
-
-    name: str
-    offset_s: float
-    scatter_s: Optional[float] = None
-    shots: Optional[int] = None
-    geecs_device: Optional[str] = None
-
-
-class CalibrationOut(BaseModel):
-    """``GET /api/calibration``: the stored shot offsets, summarized."""
-
-    stored: bool
-    path: str = ""
-    detail: str = ""
-    reference: Optional[str] = None
-    measured_at: Optional[str] = None
-    trigger_profile: Optional[str] = None
-    trigger_rate_hz: Optional[float] = None
-    description: str = ""
-    devices: list[CalibrationDeviceOut] = Field(default_factory=list)
-    max_offset_s: Optional[float] = None
-    max_offset_device: Optional[str] = None
-
-
-class CalibrationIn(BaseModel):
-    """The body of the two calibration verbs."""
-
-    devices: list[str] = Field(
-        description="The triggered devices to check or measure (at least two)"
-    )
-    trigger_profile: Optional[str] = None
-    tolerance_s: Optional[float] = Field(
-        default=None, description="check only: widest accepted disagreement"
-    )
-    shots: Optional[int] = Field(default=None, description="measure only")
-    write: bool = Field(
-        default=False, description="measure only: store the result in the configs tree"
-    )
-    operator: Optional[str] = None
 
 
 class SavePresetIn(BaseModel):

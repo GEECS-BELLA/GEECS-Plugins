@@ -15,7 +15,7 @@ skipped).  The contract (``NATIVE_DEVICES.md``):
   ``free_run`` captures on its own clock (fly runs only);
 - **never rewound**: a skipped frame is a gap in the stream;
 - **the row stamp** is the frame's EPICS timestamp in the LabVIEW epoch,
-  the kind's trigger-to-stamp lag added to ``drain_offset``.
+  the kind's trigger-to-stamp lag carried in ``drain_offset``.
 
 A strict shot per row, or a datum-only stream after an unbounded prepare;
 a bounded fly prepare is refused.
@@ -295,7 +295,7 @@ class NativeTriggerLogic(DetectorTriggerLogic):
         return {self.drain_offset}
 
     def get_deadtime(self, config_values: SignalDict) -> float:
-        """Edge-to-frame latency, the GEECS calibration's quantity."""
+        """Edge-to-frame latency: the lag read at the run's first prepare."""
         return float(config_values[self.drain_offset])
 
     async def prepare_edge(self, num: int, livetime: float) -> None:
@@ -636,9 +636,6 @@ class NativeAreaDetector(StandardDetector):
         (``hdf_plugin.PluginPathProvider`` with POSIX paths).
     name :
         ophyd-async device name (event keys ``<name>``, ``<name>-acq_timestamp``).
-    drain_offset :
-        The calibration's edge-to-frame latency, seconds (the stamp lag
-        measured each run is added to it).
     """
 
     #: Strict reads these off every detector (``plans/strict.py``).
@@ -661,16 +658,14 @@ class NativeAreaDetector(StandardDetector):
         frame_shape: Sequence[SignalR[int]],
         path_provider: PathProvider,
         name: str = "",
-        drain_offset: float = 0.0,
         press: Callable[[], Any] | None = None,
     ) -> None:
         self._geecs_device_name = device
         self.driver = driver
         self.hdf = NativeHdfIO(prefix + HDF_SUFFIX)
         self.run_lock = RunLockIO(prefix + RUN_LOCK_SUFFIX)
-        self.drain_offset = soft_signal_rw(float, float(drain_offset), units="s")
-        #: The stored offset; each run's lag is added to this, never to the last run's.
-        self._stored_offset = float(drain_offset)
+        #: The run's trigger-to-stamp lag, set at each run's first prepare.
+        self.drain_offset = soft_signal_rw(float, 0.0, units="s")
         #: The liveness record (a driver child, held here in a tuple so the
         #: detector does not adopt it) and the rule that words its value.
         self._liveness = (liveness, liveness_rule)
@@ -780,10 +775,9 @@ class NativeAreaDetector(StandardDetector):
         """Put the kind's trigger-to-stamp lag (:meth:`_stamp_lag`) into ``drain_offset``.
 
         Called under the run lock (after the run's first stock prepare), so
-        the settings read are the run's, and added to the stored offset, so
-        every reader of the run, which subtracts ``drain_offset``, times the
-        frame from its trigger.  An unreadable or unusable lag adds nothing,
-        with a WARNING.
+        the settings read are the run's: every reader of the run, which
+        subtracts ``drain_offset``, times the frame from its trigger.  An
+        unreadable or unusable lag leaves it at zero, with a WARNING.
         """
         (result,) = await asyncio.gather(self._stamp_lag(), return_exceptions=True)
         if isinstance(result, asyncio.CancelledError):
@@ -795,7 +789,7 @@ class NativeAreaDetector(StandardDetector):
         if not (math.isfinite(lag) and lag >= 0):
             await self._no_stamp_lag(f"{how} gives {lag!r} s")
             return
-        await self.drain_offset.set(self._stored_offset + lag)
+        await self.drain_offset.set(lag)
         logger.info(
             "%s: stamps timed from the trigger: %s subtracted",
             self._geecs_device_name,
@@ -807,14 +801,14 @@ class NativeAreaDetector(StandardDetector):
         raise NotImplementedError
 
     async def _no_stamp_lag(self, why: str) -> None:
-        """The stored offset alone, with the WARNING that the stamps are not corrected."""
+        """No correction, with the WARNING that the stamps are not corrected."""
         logger.warning(
             "%s: the trigger-to-stamp lag is unusable (%s) — its stamps are not "
             "corrected this run",
             self._geecs_device_name,
             why,
         )
-        await self.drain_offset.set(self._stored_offset)
+        await self.drain_offset.set(0.0)
 
     def _frame_timeout(self) -> float:
         """The frame wait's budget: the prepared ``TriggerInfo.exposure_timeout``."""
@@ -885,7 +879,7 @@ class NativeCamera(NativeAreaDetector):
 
     Parameters
     ----------
-    device, prefix, path_provider, name, drain_offset :
+    device, prefix, path_provider, name :
         As :class:`NativeAreaDetector`; the driver is ``cam1:`` under the prefix.
     trigger_source :
         ``Line0`` / ``Line1`` (the timing system's edge on that input) or
@@ -902,7 +896,6 @@ class NativeCamera(NativeAreaDetector):
         trigger_source: NativeTriggerSource,
         path_provider: PathProvider,
         name: str = "",
-        drain_offset: float = 0.0,
     ) -> None:
         self._source = NativeTriggerSource(trigger_source)
         driver = NativeDriverIO(prefix + DRIVER_SUFFIX)
@@ -929,7 +922,6 @@ class NativeCamera(NativeAreaDetector):
             frame_shape=[driver.array_size_z, driver.array_size_y, driver.array_size_x],
             path_provider=path_provider,
             name=name,
-            drain_offset=drain_offset,
             press=driver.trigger_software.trigger,
         )
 
@@ -1060,7 +1052,7 @@ class NativeArrayDetector(NativeAreaDetector):
 
     Parameters
     ----------
-    device, prefix, path_provider, name, drain_offset :
+    device, prefix, path_provider, name :
         As :class:`NativeAreaDetector`; the driver is ``SCOPE1:`` under the prefix.
     trigger_source :
         ``external`` or ``free_run`` (the registry's choice).
@@ -1076,7 +1068,6 @@ class NativeArrayDetector(NativeAreaDetector):
         trigger_source: ArrayTriggerSource,
         path_provider: PathProvider,
         name: str = "",
-        drain_offset: float = 0.0,
     ) -> None:
         self._source = ArrayTriggerSource(trigger_source)
         driver = ScopeDriverIO(prefix + SCOPE_DRIVER_SUFFIX)
@@ -1105,7 +1096,6 @@ class NativeArrayDetector(NativeAreaDetector):
             frame_shape=[driver.num_samples, driver.num_channels],
             path_provider=path_provider,
             name=name,
-            drain_offset=drain_offset,
         )
 
     @property

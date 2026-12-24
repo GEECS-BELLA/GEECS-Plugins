@@ -1,7 +1,7 @@
 """What the configurator asks of the scanner, and what the scanner asks of it.
 
 The environment reopen (the apply of a trigger profile, the scan-variable
-catalogue, the native-device registry, the shot offsets), the dry run of an
+catalogue, the native-device registry), the dry run of an
 unsaved trigger profile, and "Save as preset" as a commit made by the
 configurator — over the demo manager and a recorded configurator.
 """

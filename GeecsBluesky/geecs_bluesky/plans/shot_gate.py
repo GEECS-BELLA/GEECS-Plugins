@@ -107,7 +107,7 @@ def hold_for_permission(gate: ShotGate | None, pause: Any = None):
     The wait yields a checkpoint every :data:`HOLD_CHECKPOINT_S`, so a
     deferred pause requested during a hold lands there; the resume waits
     on with the same deadline. Every caller holds outside an event bundle
-    and non-rewindable (the strict slot, the calibration), so the
+    and non-rewindable (the strict slot), so the
     checkpoint caches nothing and a resume replays nothing.
 
     Parameters

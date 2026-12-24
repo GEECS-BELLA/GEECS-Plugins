@@ -659,64 +659,6 @@ def test_an_unreachable_profile_gate_refuses_the_bound_count_before_the_box(
     assert not col.docs.get("start")  # nothing opened, nothing claimed
 
 
-def test_a_gated_calibration_paused_on_a_hold_never_replays_a_shot(
-    RE: RunEngine, server: FakeGateServer
-) -> None:
-    """A hold that pauses ``measure_shot_offsets`` after a fire, then a resume.
-
-    The calibration runs non-rewindable: a resume replays nothing, so the
-    box fires exactly the requested shots, each one permitted.  (Rewindable,
-    the resume would re-send every cached SINGLESHOT before the next.)
-    """
-    from geecs_bluesky.plans.calibration import measure_shot_offsets_plan
-    from tests.test_calibration import WRITES as CAL_WRITES
-    from tests.test_calibration import _box, _camera as cal_camera
-
-    box = _box({"amp3": 0.0, "amp4": 0.036})
-    writes = CAL_WRITES.model_copy(
-        update={
-            "shot_gate": ShotGateSpec(
-                host="127.0.0.1", port=server.port, hold_pause_s=0.3
-            )
-        }
-    )
-    sc = ShotControl(writes, experiment="TestExp", name="cal", setter_factory=box)
-    connect_mock(RE, sc)
-    cams = [cal_camera(RE, box, n) for n in ("amp3", "amp4")]
-    plan = measure_shot_offsets_plan(
-        TriggerProfiles({"test": sc}, default="test"), None
-    )
-    release = threading.Event()
-    stop = threading.Event()
-
-    def interlock() -> None:
-        # Safe for the first shot; then silent (the hold pauses the plan)
-        # until the test releases it; then a fresh safe after every shot.
-        server.wait_client()
-        server.send("safe")
-        seen = 1
-        release.wait()
-        server.send("safe")
-        while not stop.is_set():
-            if box.fires != seen:
-                seen = box.fires
-                time.sleep(0.02)
-                server.send("safe")
-            time.sleep(0.002)
-
-    threading.Thread(target=interlock, daemon=True).start()
-    try:
-        with pytest.raises(RunEngineInterrupted):
-            RE(plan(cams, shots=3, quiet_time=0.01))
-        assert box.fires == 1  # one permitted shot, then held and paused
-        release.set()
-        RE.resume()
-    finally:
-        stop.set()
-    assert box.fires == 3  # nothing replayed on resume
-    assert sc.shot_gate._link.task is None  # the reader outlives no run
-
-
 class _LapsingGate(ShotGate):
     """A gate whose permission lapses once, at its *lapse_at*-th check.
 
@@ -881,50 +823,6 @@ def test_a_brief_lapse_after_the_wait_waits_again_rather_than_pausing(
     threading.Timer(0.2, server.send, args=("safe",)).start()
     RE(strict_count(sc, [cam], 1, gate=gate))  # no pause: it completes
     assert gate.flickered and box.fires == 1
-
-
-def test_a_calibration_permission_lapsing_while_armed_fires_nothing(
-    RE: RunEngine, server: FakeGateServer, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A lapse while ``fire_and_await_shot`` arms its devices: no SINGLESHOT,
-    no attempt spent; the devices time out empty and the shot is held again."""
-    from geecs_bluesky.plans.calibration import measure_shot_offsets_plan
-    from tests.test_calibration import WRITES as CAL_WRITES
-    from tests.test_calibration import _box, _camera as cal_camera
-
-    box = _box({"amp3": 0.0, "amp4": 0.036})
-    spec = ShotGateSpec(host="127.0.0.1", port=server.port, hold_pause_s=10)
-    writes = CAL_WRITES.model_copy(update={"shot_gate": spec})
-    sc = ShotControl(writes, experiment="TestExp", name="cal", setter_factory=box)
-    connect_mock(RE, sc)
-    cams = [cal_camera(RE, box, n) for n in ("amp3", "amp4")]
-    # checks: 1 the first shot's hold, 2 its fire_gated (lapses)
-    gate = _LapsingGate("127.0.0.1", server.port, server=server, lapse_at=2, box=box)
-    monkeypatch.setattr(ShotControl, "shot_gate", property(lambda self: gate))
-    server.send("safe")
-    stop = threading.Event()
-
-    def interlock() -> None:
-        _until(lambda: gate.calls >= 2)
-        time.sleep(0.1)
-        server.send("safe")
-        seen = 0
-        while not stop.is_set():
-            if box.fires != seen:
-                seen = box.fires
-                time.sleep(0.02)
-                server.send("safe")
-            time.sleep(0.002)
-
-    threading.Thread(target=interlock, daemon=True).start()
-    plan = measure_shot_offsets_plan(TriggerProfiles({"t": sc}, default="t"), None)
-    try:
-        RE(plan(cams, shots=2, quiet_time=0.01))
-    finally:
-        stop.set()
-    singleshots = [p for p in box.puts if p[1] == "Trigger.ExecuteSingleShot"]
-    assert box.fires == 2 and len(singleshots) == 2
-    assert gate.fires_at_lapse == 0  # the first shot's own check, while armed
 
 
 class _FlickeringGate(ShotGate):

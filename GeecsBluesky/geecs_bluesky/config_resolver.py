@@ -23,12 +23,10 @@ from pydantic import BaseModel, JsonValue
 if TYPE_CHECKING:
     from geecs_schemas.analysis import AnalysisDocument
 
-from geecs_bluesky._fs import replace_text
 from geecs_bluesky.exceptions import GeecsConfigurationError, GeecsNoCatalogError
 from geecs_core.configs_repo import (
     EXPERIMENTS_SUBDIR,
     scanner_configs_base,
-    scanner_configs_write_base,
     settled_exists,
 )
 from geecs_schemas import (
@@ -41,7 +39,6 @@ from geecs_schemas import (
     SCAN_VARIABLES_FILENAME,
     SCAN_VARIABLES_FOLDER,
     SETUPS_FOLDER,
-    SHOT_OFFSETS_FILENAME,
     TRIGGER_PROFILES_FOLDER,
     ExperimentDefaults,
     NativeDevices,
@@ -52,7 +49,6 @@ from geecs_schemas import (
     OptimizerConfig,
     ScanVariable,
     ScanVariables,
-    ShotOffsets,
     TriggerProfile,
     yaml_stem,
 )
@@ -69,16 +65,6 @@ _Doc = TypeVar("_Doc", bound=BaseModel)
 # ---------------------------------------------------------------------------
 
 
-def _write_yaml_atomically(path: Path, document: dict) -> None:
-    """Write *document* as YAML to *path*, atomically and fsynced (:func:`replace_text`).
-
-    The one write primitive of this module (``write_shot_offsets``): a
-    reader — the configurator claiming the file from its inbox, another
-    host's resolver — never sees a half-written file.
-    """
-    replace_text(path, yaml.safe_dump(document, sort_keys=False))
-
-
 @runtime_checkable
 class ConfigResolver(Protocol):
     """Resolves the configs-repo names a client uses into schema models."""
@@ -93,16 +79,6 @@ class ConfigResolver(Protocol):
 
     def resolve_scan_variable(self, name: str) -> ScanVariable:
         """Return the scan-variable entry called *name*."""
-        ...
-
-    def resolve_shot_offsets(self) -> ShotOffsets | None:
-        """Return the measured drain offsets, or ``None`` if never measured.
-
-        Resolvers without this method are tolerated (no calibration), so
-        callers check for it rather than assuming it — see
-        ``geecs_bluesky.plans.calibration._can_write`` for the write side,
-        which must be checked *before* a measurement is spent.
-        """
         ...
 
     def resolve_experiment_defaults(self) -> ExperimentDefaults | None:
@@ -146,12 +122,6 @@ class ConfigsRepoResolver:
         Override for the experiments root (tests); defaults to the
         production resolution (:func:`geecs_core.configs_repo.scanner_configs_base`),
         resolved lazily on first use.
-    experiments_write_root :
-        Where the one write (:meth:`write_shot_offsets`) lands: defaults to
-        *experiments_root* when that is given, else the production write
-        root (:func:`geecs_core.configs_repo.scanner_configs_write_base`:
-        ``GEECS_CONFIGS_WRITE_ROOT``, the configurator's inbox on the box,
-        else the read root). Reads never look there.
     """
 
     # The folder names are GEECS-Schemas' constants (the one home); these
@@ -165,17 +135,10 @@ class ConfigsRepoResolver:
         self,
         experiment: str,
         experiments_root: str | Path | None = None,
-        *,
-        experiments_write_root: str | Path | None = None,
     ) -> None:
         self._experiment = experiment
         self._experiments_root = (
             Path(experiments_root) if experiments_root is not None else None
-        )
-        self._experiments_write_root = (
-            Path(experiments_write_root)
-            if experiments_write_root is not None
-            else self._experiments_root
         )
         # (mtime_ns, size) of the catalog file the cached document came from.
         self._scan_variables_cache: tuple[tuple[int, int], ScanVariables] | None = None
@@ -272,7 +235,7 @@ class ConfigsRepoResolver:
 
         The trigger profiles (each file of the folder), the scan-variable
         catalogue, the native-device registry, the panel devices (a trigger
-        profile's native devices resolve through them) and the shot offsets:
+        profile's native devices resolve through them):
         what a reopen re-reads (:mod:`geecs_bluesky.environment_stamp`). Of the
         experiment defaults only the default profile is read at open (the
         other fields are read per run), so the entry
@@ -301,7 +264,6 @@ class ConfigsRepoResolver:
             root / self.SCAN_VARIABLES_FOLDER / SCAN_VARIABLES_FILENAME,
             root / NATIVE_DEVICES_FILENAME,
             root / PANEL_DEVICES_FILENAME,
-            root / SHOT_OFFSETS_FILENAME,
         ]
         out: dict[str, str] = {}
         for path in sorted(paths):
@@ -628,92 +590,3 @@ class ConfigsRepoResolver:
         except RuntimeError as exc:  # no configs root resolves
             logger.warning("no native devices: %s", exc)
             return NativeDevices()
-
-    @property
-    def shot_offsets_path(self) -> Path:
-        """Where this experiment's measured drain offsets live (written or not)."""
-        return self._root / SHOT_OFFSETS_FILENAME
-
-    @property
-    def shot_offsets_write_path(self) -> Path:
-        """Where :meth:`write_shot_offsets` writes: the same file under the write root.
-
-        The read path itself unless ``GEECS_CONFIGS_WRITE_ROOT`` names
-        another root (the configurator's inbox on the services box, which
-        commits the file to main; the worker reads it back from the live
-        checkout at its next environment open).
-        """
-        root = self._experiments_write_root or scanner_configs_write_base()
-        if root is None:
-            raise GeecsConfigurationError(
-                "cannot resolve where to write: set GEECS_CONFIGS_WRITE_ROOT, or the "
-                "configs root (config.ini [Paths] scanner_config_root_path)"
-            )
-        return root / self._experiment / SHOT_OFFSETS_FILENAME
-
-    def resolve_shot_offsets(self) -> ShotOffsets | None:
-        """Load ``<experiment>/shot_offsets.yaml``; ``None`` if never measured.
-
-        The per-device edge-to-stamp latencies the ``measure_shot_offsets``
-        calibration plan writes.  ``None`` — the state of
-        every experiment until the plan is first run — leaves every
-        detector's ``drain_offset`` at ``0.0``, which is what the join
-        assumed before this document existed.
-
-        Raises
-        ------
-        GeecsConfigurationError
-            The file exists but is not a YAML mapping.
-        pydantic.ValidationError
-            The file exists but is not a valid ``ShotOffsets`` document.
-            Deliberately loud rather than falling back to zeros: a
-            calibration that silently reverted to 0.0 would misjoin rows at
-            a tight rep rate with nothing in the log to say why.
-        """
-        path = self.shot_offsets_path
-        if not settled_exists(path):
-            return None
-        document = self._load_yaml(path, "shot offsets", SHOT_OFFSETS_FILENAME)
-        return ShotOffsets.model_validate(document)
-
-    def write_shot_offsets(self, offsets: ShotOffsets) -> Path:
-        """Write the measured drain offsets, replacing any previous measurement.
-
-        Written atomically (a temporary file in the same directory, fsynced,
-        then ``os.replace``) so a reader — the worker reopening its
-        environment, another host's resolver — never sees a half-written
-        document, and a failure part-way leaves the previous calibration
-        intact and no temporary behind.  The destination's permissions are
-        preserved (0644 for a new file): the configs repo is a shared
-        checkout, and a file only the service account could read would
-        block the very review this write exists to invite.
-
-        It writes to :attr:`shot_offsets_write_path`.  On the services box
-        that is the configurator's inbox, which commits the file to the
-        configs repo's main as the worker (the live checkout the worker
-        reads is never written: git refuses to fast-forward over an
-        uncommitted file); elsewhere it is the read path, a working-tree
-        change to review and commit.
-
-        Returns
-        -------
-        Path
-            The file written.
-
-        Raises
-        ------
-        GeecsConfigurationError
-            The experiment folder does not exist — the configs root is
-            misconfigured or unreachable, and creating the tree here would
-            plant an experiment folder in the wrong place.
-        """
-        path = self.shot_offsets_write_path
-        if not path.parent.is_dir():
-            raise GeecsConfigurationError(
-                f"cannot write shot offsets for experiment {self._experiment!r}: "
-                f"no configs folder at {path.parent} (check the configs root "
-                "and that the share is mounted)"
-            )
-        _write_yaml_atomically(path, offsets.model_dump())
-        logger.info("shot offsets written to %s", path)
-        return path

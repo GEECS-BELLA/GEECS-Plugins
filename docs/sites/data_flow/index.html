@@ -603,7 +603,7 @@ const INFO = {
   "name": "GEECS Scanner",
   "role": "The operator front end. A web page on the services box; replaced the PySide6 GEECS-Console (deleted 2026-09-14).",
   "status": "hardening",
-  "does": "Where an operator picks or composes a scan, submits it to the queue, watches it live, moves a device, applies a setup, and checks the shot-offset calibration. It owns no engine.",
+  "does": "Where an operator picks or composes a scan, submits it to the queue, watches it live, and moves a device. It owns no engine.",
   "how": [
    "A FastAPI service on port 8300 over `geecs_bluesky.qs_client`: a pure-Python service layer answers every verb as a Pydantic model; a JSON API and a Server-Sent-Events stream sit on top; one Jinja page on the GEECS surface kit renders it.",
    "The submission document is a preset (device group, plan call, trigger profile). The scanner expands it with the same `expand_preset` every client uses and binds no device itself; preflight questions must be acknowledged before a submit.",

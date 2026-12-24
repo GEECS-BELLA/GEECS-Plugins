@@ -136,9 +136,12 @@ pre-rebuild readers for historical runs. No existing event column changes meanin
 ## Descriptor: configuration
 
 Every `GeecsDetector` records its drain offset
-(`<det>-drain_offset`, seconds — the calibrated edge-to-stamp latency, `0.0`
-until measured); the `ShotControl` device records the standing
-trigger state (`shot_control-state`) when it is read.
+(`<det>-drain_offset`, seconds — what a reader subtracts from the device's
+stamps before it matches them: `0.0` for a LabVIEW device, except in runs
+recorded before the stored shot offsets were deleted (#1740), which carry the
+measured value; a native detector's is its live trigger-to-stamp lag); the
+`ShotControl` device records the standing trigger state (`shot_control-state`)
+when it is read.
 
 ## Event stream `primary` of a shot-table run (`layout: "shot-table/1"`)
 
@@ -380,7 +383,7 @@ device missed is simply absent from its stream.  Three shapes:
 
   The frame's stamp is Unix `sec + 631152000 + nsec·1e-9`
   (`geecs_data_utils.io.scan_stack.epics_timestamp_to_unix`; LabVIEW:
-  + `LABVIEW_EPOCH_OFFSET`), the IOC host's clock, taken when the finished frame reaches the driver; the stream's descriptor configuration `<name>-drain_offset` includes the camera's exposure and trigger delay as read at the run's first prepare (runs recorded after 2026-11-14), so a reader subtracting it times the frame from its trigger.  `WitnessCount` is not
+  + `LABVIEW_EPOCH_OFFSET`), the IOC host's clock, taken when the finished frame reaches the driver; the stream's descriptor configuration `<name>-drain_offset` is the camera's exposure and trigger delay as read at the run's first prepare (runs recorded after 2026-11-14), so a reader subtracting it times the frame from its trigger.  `WitnessCount` is not
   declared, even where the IOC writes it (not every IOC does, and a
   declared dataset the file lacks fails the stream's read).  A native
   camera's stream recorded before 2026-11-14 declares the frames key

@@ -24,8 +24,7 @@ geecs_configurator/
   store.py       # reads, validates, diffs; never writes, never creates a directory
   save.py        # a save, a create, a delete: tier, etag, ownership, the commit
   repository.py  # the bare repo, the live checkout, staging worktrees, the lock
-  service.py     # CommitPath: the gate, the timer (fetch, inbox, apply passes)
-  inbox.py       # the worker's writes, claimed by rename and committed
+  service.py     # CommitPath: the gate, the timer (fetch, apply passes)
   apply.py       # the consumers: ScannerClient, PortalClient, Archiver;
                  #   ServiceApplier (dry runs, applies, the settle pass)
   validation.py  # the gate's rule (also the configs repo's CI): problems,
@@ -57,7 +56,7 @@ fields decides, a reordered list counting as changed.
 
 | Tier | The save | Kinds (today) |
 |---|---|---|
-| operator | a commit to the configs repo's main, the operator its author ("Name via configurator"), this box the committer | trigger profiles, presets, scan variables, experiment defaults, setups, shot offsets, optimizer configs, screens, the home layout, the analysis recipes, jobs and groups, the archive policy's sampling overrides, the interlock configurations |
+| operator | a commit to the configs repo's main, the operator its author ("Name via configurator"), this box the committer | trigger profiles, presets, scan variables, experiment defaults, setups, optimizer configs, screens, the home layout, the analysis recipes, jobs and groups, the archive policy's sampling overrides, the interlock configurations |
 | maintainer | a pull request on the configs repo, the operator named in its body; the review is the approval and the merge the signature | operator policy, native devices, panel devices, derived channels, the archive policy's membership rules |
 | code | read-only: a PR in GEECS-Plugins | family files (package data, shown from the package) |
 | parameter, sudo | not built: an IOC record's tuning field (a later arc), an experiment up or down handed to the maintainer as a command | — |
@@ -94,15 +93,14 @@ second confirmation layer is added.
   root is the live checkout, which **nothing writes and nothing
   branch-switches**: it moves only by fast-forward to `origin/main`. Every
   edit is a staging worktree, removed on every path; a failed push reaches
-  nothing; a moved base is a 409, never a merge. The worker's writes land
-  in the inbox (`inbox.py`), claimed by rename and committed from there.
+  nothing; a moved base is a 409, never a merge.
   Each rule is pinned against scratch bare repos (`tests/test_repository.py`,
-  `test_save.py`, `test_inbox.py`).
+  `test_save.py`).
 - **One configs repo, many facilities: a box owns its experiments.**
   `ownership.py` is the rule. A box commits, judges and logs only under the
   experiments in `GEECS_CONFIGURATOR_EXPERIMENTS` and its facility folders in
   the shared analysis tree (`_ANALYSIS_FOLDERS`). A commit path that owns
-  nothing refuses to start. A save, proposal or inbox publish elsewhere, or
+  nothing refuses to start. A save or proposal elsewhere, or
   through a link out of an owned folder, is a 403, and the repository refuses
   it again at the commit. The gate judges owned documents only, so another
   facility's invalid commit fast-forwards and never blocks this box. Another
@@ -130,14 +128,14 @@ second confirmation layer is added.
   push makes, not only the tree the save checked. A create refuses any
   file already at its path, whatever kind the shared folder reads it as
   (`DocumentStore.occupied`). A refused commit is fetched, logged
-  once, and blocks every save, every inbox publish and every retry
+  once, and blocks every save and every retry
   until main is fixed by PR: nothing of the service is built on it. A new
   live checkout starts at the share's commit (accepted before, by hand)
   and passes the gate from there; with no usable share it starts
   **unverified** (the `UNVERIFIED` marker in the state directory: the gate
   checks only changes, so no advance clears it), says so, and holds the
   share until the maintainer deletes the marker. A credential failure (GitHub down) is a git failure: stale
-  reads, a 502 save, a backed-off inbox, never a 500.
+  reads, a 502 save, never a 500.
 - **A landed commit is never "applied" by that fact.** A log row's state
   (`log.py`: applied / queued / pending / nothing to do) is the apply
   seam's answer (`apply.ServiceApplier`), and applied is the consumer's

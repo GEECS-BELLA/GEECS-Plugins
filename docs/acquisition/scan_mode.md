@@ -37,8 +37,7 @@ It suits free-running devices that should take one shot each when told.
 Without the flag an empty profile is refused.
 
 Scan mode is strict acquisition only. `count`, `sweep` and `optimize` run
-under it; a fly run and the shot-offset calibration plans refuse a
-scan-mode profile.
+under it; a fly run refuses a scan-mode profile.
 
 ## What happens during a run
 

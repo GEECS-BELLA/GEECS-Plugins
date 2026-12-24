@@ -338,23 +338,23 @@ def test_the_stamp_is_timed_back_over_the_post_trigger_window(
     RE: RunEngine, tmp_path: Path
 ) -> None:
     """3000 samples, 25 % pre-trigger, 800 ns: 2250 × 800 ns = 1.8 ms + half the 2 ms poll."""
-    scope, _ = _scope(RE, tmp_path, drain_offset=0.01)
+    scope, _ = _scope(RE, tmp_path)
     set_mock_value(scope.driver.sample_interval, 800.0)
     set_mock_value(scope.driver.pre_trigger, 25.0)
     _run(RE, lambda: scope.stage())
     _run(RE, lambda: scope.prepare(STRICT_TRIGGER_INFO))
     config = _run(RE, lambda: scope.read_configuration())
     assert config["u_bcaveict-drain_offset"]["value"] == pytest.approx(
-        0.01 + 2250 * 800e-9 + native.SCOPE_POLL_S / 2
+        2250 * 800e-9 + native.SCOPE_POLL_S / 2
     )
     _run(RE, lambda: scope.unstage())
-    # Never accumulated: the next run starts from the stored offset.
+    # Never accumulated: the next run starts from zero.
     set_mock_value(scope.driver.num_samples, 1000)
     _run(RE, lambda: scope.stage())
     _run(RE, lambda: scope.prepare(UNBOUNDED_TRIGGER_INFO))
     config = _run(RE, lambda: scope.read_configuration())
     assert config["u_bcaveict-drain_offset"]["value"] == pytest.approx(
-        0.01 + 750 * 800e-9 + native.SCOPE_POLL_S / 2
+        750 * 800e-9 + native.SCOPE_POLL_S / 2
     )
     _run(RE, lambda: scope.unstage())
 
@@ -362,12 +362,12 @@ def test_the_stamp_is_timed_back_over_the_post_trigger_window(
 def test_an_unusable_window_corrects_nothing_and_says_so(
     RE: RunEngine, tmp_path: Path, caplog
 ) -> None:
-    scope, _ = _scope(RE, tmp_path, drain_offset=0.02)
+    scope, _ = _scope(RE, tmp_path)
     set_mock_value(scope.driver.sample_interval, math.nan)
     _run(RE, lambda: scope.stage())
     _run(RE, lambda: scope.prepare(STRICT_TRIGGER_INFO))
     config = _run(RE, lambda: scope.read_configuration())
-    assert config["u_bcaveict-drain_offset"]["value"] == pytest.approx(0.02)
+    assert config["u_bcaveict-drain_offset"]["value"] == 0.0
     assert any("not corrected this run" in m for m in caplog.messages)
     _run(RE, lambda: scope.unstage())
 
@@ -541,13 +541,12 @@ def test_the_registry_builds_a_scope_at_the_derived_prefix(tmp_path: Path) -> No
         U_BCaveICT={"kind": "array_detector", "trigger_source": "external"},
         U_Clocked={"kind": "array_detector", "trigger_source": "free_run"},
     )
-    ns = _namespace(registry, tmp_path, drain_offsets={"u_bcaveict": 0.003})
+    ns = _namespace(registry, tmp_path)
     scope = ns["U_BCaveICT"]
     assert isinstance(scope, NativeArrayDetector)
     assert scope.trigger_source == ArrayTriggerSource.EXTERNAL
     assert scope.driver.acquire.source == "ca://testexp:u_bcaveict:SCOPE1:Acquire_RBV"
     assert scope.hdf.capture.source == "ca://testexp:u_bcaveict:HDF1:Capture_RBV"
-    assert scope._stored_offset == pytest.approx(0.003)
     assert ns["U_Clocked"].trigger_source == ArrayTriggerSource.FREE_RUN
     assert scope not in ns.telemetry()  # Triggerable, no scalars
 

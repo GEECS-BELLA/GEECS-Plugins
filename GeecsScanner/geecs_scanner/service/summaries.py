@@ -201,8 +201,6 @@ def summarize_item(item: dict) -> ItemSummary:  # noqa: C901, PLR0912, PLR0915
             summary.text = "move " + ", ".join(pairs)
         elif name == "apply_setup":
             summary.text = f"setup {rest[0]}" if rest else "setup"
-        elif name in ("measure_shot_offsets", "check_shot_sync"):
-            summary.text = name.replace("_", " ")
     except (IndexError, TypeError, ValueError):  # a shape we do not know
         axes = []
 

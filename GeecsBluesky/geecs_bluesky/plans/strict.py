@@ -1,9 +1,7 @@
-"""The strict shot's shared helpers: the fire-and-await, the liveness, the bin.
+"""The strict shot's shared helpers: the run bracket, the liveness, the bin.
 
 The strict slot itself is :mod:`geecs_bluesky.plans.on_demand`.  Here:
-:func:`fire_and_await_shot` (trigger every triggerable, fire between the
-triggers and the wait, report the ones that missed — the shot-offset
-calibration's shot), :func:`run_bracket` (the trigger box's run
+:func:`run_bracket` (the trigger box's run
 bracket), the devices-down verdict, the confirmed-down read and the plugin's refusal reasons the
 slot reports, :func:`name_failed_status`, and :class:`BinCounter`, the
 ``bin_number`` column.
@@ -15,12 +13,11 @@ import asyncio
 import logging
 import time
 from collections.abc import Mapping, Sequence
-from typing import Any, Callable
+from typing import Any
 
 import bluesky.plan_stubs as bps
 from bluesky.preprocessors import finalize_wrapper
-from bluesky.protocols import Triggerable
-from bluesky.utils import FailedStatus, short_uid
+from bluesky.utils import FailedStatus
 from geecs_schemas.trigger_profile import TriggerState
 
 from geecs_bluesky.devices.ca._view import geecs_device_name, geecs_device_of, owner_of
@@ -31,8 +28,6 @@ from geecs_bluesky.devices.native_setpoint import (
     native_setpoint_devices,
 )
 from geecs_bluesky.exceptions import (
-    GeecsDeviceDownError,
-    GeecsTriggerTimeoutError,
     failure_cause_text,
 )
 
@@ -271,9 +266,8 @@ def name_failed_status(plan: Any):
 def run_bracket(plan: Any, shot_control: Any, opening: TriggerState) -> Any:
     """Bracket a run *opening* → … → STANDBY through *shot_control*.
 
-    A strict run opens ARMED (the single-shot source), the shot-offset
-    calibration OFF (quiet).  Both close in the machine's idle state,
-    whatever the plan did.
+    A strict run opens ARMED (the single-shot source) and closes in the
+    machine's idle state, whatever the plan did.
     """
     yield from bps.mv(shot_control, opening.value)
 
@@ -295,97 +289,6 @@ def _log_non_frame_failure(exc: FailedStatus) -> None:
         "help, so the failure propagates: %s",
         failure_cause_text(exc),
     )
-
-
-def fire_and_await_shot(devices: Sequence[Any], fire: Callable):  # noqa: C901
-    """Arm the waiters, fire one shot, await every device; return the ones that missed.
-
-    The one GEECS line in the scan path: the fire sits *between* the
-    triggers and the wait, so every detector has baselined its stamp before
-    the shot exists.  Each triggerable is awaited in its own group, so
-    every device's outcome is known — a no-frame timeout on one device
-    (:exc:`~geecs_bluesky.exceptions.GeecsTriggerTimeoutError`) does not
-    hide the others'.  The devices that missed are returned; the caller
-    records the row with their columns empty and decides on another shot.
-    A frameless device whose ``CONNECTED`` PV reads
-    Disconnected went down mid-scan, so
-    :exc:`~geecs_bluesky.exceptions.GeecsDeviceDownError` is raised instead —
-    another shot cannot help.  Any other failed status (a refused
-    SINGLESHOT put, an unexpected error) propagates untouched: re-firing on
-    it could issue extra physical shots.
-
-    The RunEngine delivers a failed status by *throwing* it into the plan
-    at the next message, and a second failure landing meanwhile replaces
-    the first, so the exceptions seen here are not a reliable census of
-    the misses; the devices' own ``missed_shot`` flags are.  The waits are
-    repeated until each group is consumed, so no stashed failure escapes to
-    a later message.
-
-    Parameters
-    ----------
-    devices:
-        The devices of the shot.  Triggerable ones are armed and awaited.
-    fire:
-        Plan-stub callable emitting exactly one trigger.
-
-    Yields
-    ------
-    Bluesky messages.
-
-    Returns
-    -------
-    list
-        The triggerables whose frame never arrived (empty for a complete shot).
-    """
-    triggerables = [obj for obj in devices if isinstance(obj, Triggerable)]
-    groups = {
-        obj: f"{short_uid('single_shot')}-{i}" for i, obj in enumerate(triggerables)
-    }
-    for obj, group in groups.items():
-        yield from bps.trigger(obj, group=group, wait=False)
-    fire_t0 = time.monotonic()
-    try:
-        yield from fire()
-    except FailedStatus as exc:
-        # The fire is a waited ``mv``, so a refused SINGLESHOT put fails
-        # right here, before any wait — name it, then propagate untouched.
-        # A detector's own no-frame timeout can also be thrown in here (its
-        # wait budget started at trigger; a stalled put outlives it): that
-        # is not this line's fault class, so it propagates unlabelled.
-        if not isinstance(exc.__cause__, GeecsTriggerTimeoutError):
-            _log_non_frame_failure(exc)
-        raise
-    fire_done = time.monotonic()
-    for group in groups.values():
-        for _ in range(2 * len(groups) + 2):
-            try:
-                yield from bps.wait(group=group)
-                break
-            except FailedStatus as exc:
-                if not isinstance(exc.__cause__, GeecsTriggerTimeoutError):
-                    _log_non_frame_failure(exc)
-                    raise
-        else:  # pragma: no cover - the RunEngine consumes a group per wait
-            raise RuntimeError(f"trigger group {group!r} never settled")
-    if logger.isEnabledFor(logging.DEBUG):
-        logger.debug(
-            "shot phases: fire %.1f ms, frame wait %.1f ms (%d triggerables)",
-            (fire_done - fire_t0) * 1e3,
-            (time.monotonic() - fire_done) * 1e3,
-            len(triggerables),
-        )
-    missed = [obj for obj in triggerables if getattr(obj, "missed_shot", False)]
-    for obj in missed:
-        device_name = geecs_name(obj)
-        down = yield from _confirmed_down(devices, device_name)
-        if down:
-            raise GeecsDeviceDownError(
-                f"{device_name}: the gateway reports this device "
-                "DISCONNECTED — it went down mid-scan (not a frame "
-                "drop; another shot cannot help). Check the GEECS device.",
-                device_name=device_name,
-            )
-    return missed
 
 
 class BinCounter:

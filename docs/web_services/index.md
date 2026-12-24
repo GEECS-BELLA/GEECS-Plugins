@@ -58,8 +58,7 @@ have one yet.
     ---
 
     Run scans. Pick a preset or compose a scan, start it, watch it shot
-    by shot, pause or stop it; move a device, apply a setup, check
-    shot-offset calibration.
+    by shot, pause or stop it; move a device.
 
     [:octicons-arrow-right-24: GEECS Scanner](scanner.md)
 

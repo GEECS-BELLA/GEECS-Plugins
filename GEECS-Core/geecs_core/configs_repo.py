@@ -63,26 +63,6 @@ def scanner_configs_base(config_path: Path | None = None) -> Path | None:
     return None
 
 
-#: The site key naming where a process WRITES configs (a configs root: the parent of ``scanner_configs/``).
-WRITE_ROOT_ENV = "GEECS_CONFIGS_WRITE_ROOT"
-
-
-def scanner_configs_write_base(config_path: Path | None = None) -> Path | None:
-    """Where a process writes into the configs tree: ``scanner_configs/experiments`` under the write root.
-
-    ``GEECS_CONFIGS_WRITE_ROOT`` (a configs root, the parent of
-    ``scanner_configs/``) when set, else the read root
-    (:func:`scanner_configs_base`), so a laptop writes where it reads. On
-    the services box it is the configurator's inbox: the live checkout the
-    services read is never written, because git refuses to fast-forward
-    over an uncommitted file.
-    """
-    env = os.environ.get(WRITE_ROOT_ENV, "").strip()
-    if env:
-        return Path(env).expanduser().resolve().joinpath(*EXPERIMENTS_SUBDIR)
-    return scanner_configs_base(config_path)
-
-
 #: How long a reader waits out a checkout rewriting a file (seconds), and how often it looks.
 SETTLE_WAIT_S, SETTLE_POLL_S = 2.0, 0.05
 #: A lock older than this (seconds) is a crashed operation's: a fast-forward of a configs checkout takes well under a second.

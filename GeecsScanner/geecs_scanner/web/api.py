@@ -18,8 +18,6 @@ from starlette.concurrency import run_in_threadpool
 
 from geecs_scanner.service.errors import ScannerError
 from geecs_scanner.service.models import (
-    CalibrationIn,
-    CalibrationOut,
     ConfigListOut,
     DeviceListOut,
     HealthOut,
@@ -298,19 +296,3 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
         """Its writes against the live readbacks; nothing written."""
         response.headers.update(_NO_CACHE)
         return await service.setup_diff(name)
-
-    @router.get("/api/calibration", response_model=CalibrationOut)
-    def calibration(response: Response) -> CalibrationOut:
-        """The stored shot offsets, summarized."""
-        response.headers.update(_NO_CACHE)
-        return service.calibration()
-
-    @router.post("/api/calibration/check", response_model=ItemOut)
-    def calibration_check(body: CalibrationIn) -> ItemOut:
-        """Queue ``check_shot_sync`` (box OFF, costs no shot); refused unless idle."""
-        return service.calibration_check(body)
-
-    @router.post("/api/calibration/measure", response_model=ItemOut)
-    def calibration_measure(body: CalibrationIn) -> ItemOut:
-        """Queue ``measure_shot_offsets``; ``write`` stores the result. Refused unless idle."""
-        return service.calibration_measure(body)

@@ -136,7 +136,7 @@ def test_a_shot_table_run_reads_its_primary_through_the_helper() -> None:
 
 def test_an_old_strict_run_keeps_its_primary_and_builds_the_table_lazily() -> None:
     primary = pd.DataFrame({"uc_a-acq_timestamp": [LV + 1, LV + 2, LV + 3]})
-    side = camera("uc_side", [LV + 2.01], [7])  # a non-essential camera's stream
+    side = camera("uc_side", [LV + 2.01], [7])  # an optional camera's stream
     run = _Run({"uid": "s"}, {"primary": {"internal": primary}, "uc_side_stream": side})
     detail = load(run)
     assert detail.rows_are_frames

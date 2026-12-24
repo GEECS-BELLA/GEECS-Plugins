@@ -22,9 +22,7 @@ scanner's preflight would resolve it), setups by their ``name`` (= stem),
 the home's screens by YAML or Screen IR stem, the analyzers tree's
 diagnostics by stem, the portal's scan types by stem.
 
-Not references: the shot offsets' ``trigger_profile`` (a record of what a
-measurement fired through, not something read by name), a recipe's
-``from_scan.scan_type`` (matched against the type stamped in earlier scans'
+Not references: a recipe's ``from_scan.scan_type`` (matched against the type stamped in earlier scans'
 ScanInfo; the type's document is never read) and a scan request's save sets
 (not files in the configs repo).
 """

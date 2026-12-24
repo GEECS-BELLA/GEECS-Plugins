@@ -104,15 +104,11 @@ class AcquisitionMode(str, Enum):
 
     Attributes
     ----------
-    FREE_RUN : str
-        The trigger free-runs at the machine repetition rate; devices are
-        matched up by their timestamps afterwards.
     STRICT : str
         The scan fires each shot itself and requires every device to report
-        in before the next one — slower, but nothing is ever missing.
+        in before the next one.
     """
 
-    FREE_RUN = "free_run"
     STRICT = "strict"
 
 
@@ -269,9 +265,7 @@ class CaptureSettings(SchemaModel):
     acquisition: AcquisitionMode = Field(
         default=AcquisitionMode.STRICT,
         description=(
-            "'strict' fires shot by shot and guarantees every device is in "
-            "every row; 'free_run' lets the trigger run at the machine rate "
-            "and matches devices up by timestamp."
+            "'strict' fires shot by shot and guarantees every device is in every row."
         ),
     )
     save_sets: list[str] = Field(

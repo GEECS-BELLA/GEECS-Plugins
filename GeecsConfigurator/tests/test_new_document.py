@@ -46,7 +46,7 @@ def test_a_silent_portal_falls_back_with_its_reason(origin: Path, tmp_path_facto
         raise httpx.ConnectError("refused", request=request)
 
     state = tmp_path_factory.mktemp("service")
-    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_ANALYSIS_FOLDERS": "Ns", "GEECS_CONFIGURATOR_STATE_DIR": str(state), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_RECONCILE_SECONDS": "0", "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_EXPERIMENT": "Bench", "GEECS_CONFIGURATOR_PORTAL_URL": "http://portal.test"}  # fmt: skip
+    env = {"GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_ANALYSIS_FOLDERS": "Ns", "GEECS_CONFIGURATOR_STATE_DIR": str(state), "GEECS_CONFIGURATOR_ORIGIN": str(origin), "GEECS_CONFIGURATOR_FETCH_SECONDS": "0", "GEECS_CONFIGURATOR_EXPERIMENT": "Bench", "GEECS_CONFIGURATOR_PORTAL_URL": "http://portal.test"}  # fmt: skip
     portal = httpx.Client(transport=httpx.MockTransport(down))
     with TestClient(create_app(Settings.from_env(env), portal_http=portal)) as client:
         r = client.get("/api/blank/analysis_recipe/Ns/UC_Cold.yaml", params={"input": "line", "fields": '{"loading": {"data_type": "tsv"}}'})  # fmt: skip

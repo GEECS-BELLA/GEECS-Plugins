@@ -53,7 +53,7 @@ from geecs_bluesky.plan_names import NON_SCAN_PLAN_NAMES as _NON_RUN_PLANS  # no
 
 def _nonrun_report(item: dict) -> str:
     """The one-line result the fake worker writes for a non-run item."""
-    name, args, kwargs = item["name"], item["args"], item["kwargs"]
+    name, args = item["name"], item["args"]
     if name == "mv":
         pairs = ", ".join(
             f"{args[i]} = {args[i + 1]}" for i in range(0, len(args) - 1, 2)
@@ -61,12 +61,7 @@ def _nonrun_report(item: dict) -> str:
         return f"moved {pairs}"
     if name == "apply_setup":
         return f"setup {args[0]!r} applied" if args else "setup applied"
-    n = len(args[0]) if args and isinstance(args[0], list) else 0
-    if name == "check_shot_sync":
-        return f"{n} devices in tolerance (spread 0.008 s)"
-    return f"offsets measured over {n} devices" + (
-        " and written to shot_offsets.yaml" if kwargs.get("write") else " (not written)"
-    )
+    return f"{name} done"
 
 
 def demo_presets() -> list[Any]:
@@ -349,30 +344,6 @@ class DemoResolver:
         from geecs_schemas import NativeDevices
 
         return NativeDevices()
-
-    @property
-    def shot_offsets_path(self) -> Path:
-        """Where the real resolver would keep the calibration."""
-        return Path("demo") / "shot_offsets.yaml"
-
-    def resolve_shot_offsets(self) -> Any:
-        """A stored calibration over three demo devices."""
-        from geecs_schemas import DeviceOffset, ShotOffsets
-
-        return ShotOffsets(
-            reference="uc_alineebeam3",
-            devices={
-                "uc_alineebeam3": DeviceOffset(offset_s=0.0, scatter_s=0.004, shots=10),
-                "uc_tc_phosphor": DeviceOffset(
-                    offset_s=0.031, scatter_s=0.006, shots=10
-                ),
-                "u_ict": DeviceOffset(offset_s=-0.012, scatter_s=0.003, shots=10),
-            },
-            measured_at="2026-09-12T15:02:00",
-            trigger_profile="standard_1hz",
-            trigger_rate_hz=1.0,
-            description="demo calibration",
-        )
 
     def scan_variable_catalog(self) -> Any:
         """A catalog with three entries."""
@@ -802,7 +773,7 @@ class DemoQueueClient:
         self._pause_requested = False
         summary = summarize_item(item)
         if item["name"] in _NON_RUN_PLANS:
-            # A move, an action or a calibration opens no run: no scan number
+            # A move or a setup opens no run: no scan number
             # is claimed, no document is emitted; the item finishes on the
             # next step with the worker's one-line report in its result.
             self._nonrun = _nonrun_report(item)

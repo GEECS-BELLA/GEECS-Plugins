@@ -31,7 +31,6 @@ trigger box is `ShotControl`, a Movable over the trigger profile's states.
 | `sweep` | A trajectory over one or more axes (stock `scan_nd` inside) | yes |
 | `optimize` | Native Xopt ask/tell, one bin per iteration | yes |
 | `mv`, `apply_setup` | Move a device; apply a named setup | no |
-| `measure_shot_offsets`, `check_shot_sync` | The shot-offset calibration and its preflight | no |
 | `release_scan_mode` | End GEECS scan mode left on by a halted run | no |
 
 A preset can name only the three scan plans. The one spelling of the

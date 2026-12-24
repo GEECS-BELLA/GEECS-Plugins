@@ -1,4 +1,4 @@
-"""The idle-only items (move, actions, calibration) and the preset write, over the demo manager."""
+"""The idle-only items (move, Set to best) and the preset write, over the demo manager."""
 
 from __future__ import annotations
 
@@ -55,11 +55,7 @@ def test_idle_only_items_refuse_while_a_plan_runs_or_waits(
     client: TestClient, preset_doc: dict, manager: DemoQueueClient
 ) -> None:
     _start_a_scan(client, preset_doc)
-    for path, body in (
-        ("/api/move", {"variable": "S1H current", "value": 0}),
-        ("/api/calibration/check", {"devices": ["UC_ALineEBeam3", "U_ICT"]}),
-        ("/api/calibration/measure", {"devices": ["UC_ALineEBeam3", "U_ICT"]}),
-    ):
+    for path, body in (("/api/move", {"variable": "S1H current", "value": 0}),):
         r = client.post(path, json=body)
         assert r.status_code == 409, (path, r.text)
         err = r.json()["error"]
@@ -89,58 +85,6 @@ def test_idle_only_items_refuse_while_a_plan_runs_or_waits(
     assert r.status_code == 409
     assert r.json()["error"]["items_in_queue"] == 1
     assert "clear the queue" in r.json()["error"]["message"]
-
-
-# ----------------------------------------------------------- calibration
-
-
-def test_calibration_summarizes_the_stored_offsets(client: TestClient) -> None:
-    c = client.get("/api/calibration").json()
-    assert c["stored"] is True and c["reference"] == "uc_alineebeam3"
-    assert c["max_offset_s"] == 0.031 and c["max_offset_device"] == "uc_tc_phosphor"
-    assert [d["name"] for d in c["devices"]] == [
-        "u_ict",
-        "uc_alineebeam3",
-        "uc_tc_phosphor",
-    ]
-    assert c["path"].endswith("shot_offsets.yaml")
-
-
-def test_calibration_verbs_need_two_devices_and_carry_their_kwargs(
-    client: TestClient, manager: DemoQueueClient
-) -> None:
-    r = client.post("/api/calibration/check", json={"devices": ["UC_ALineEBeam3"]})
-    assert r.status_code == 400 and "at least two" in r.json()["error"]["message"]
-    r = client.post(
-        "/api/calibration/check",
-        json={
-            "devices": ["UC_ALineEBeam3", "U_ICT"],
-            "tolerance_s": 0.08,
-            "trigger_profile": "no_gas",
-        },
-    )
-    assert r.status_code == 200, r.text
-    item = manager.running_item()
-    assert item["name"] == "check_shot_sync"
-    assert item["args"] == [["UC_ALineEBeam3", "U_ICT"]]
-    assert item["kwargs"] == {"trigger_profile": "no_gas", "tolerance_s": 0.08}
-    manager.step()
-    assert "in tolerance" in client.get("/api/queue").json()["finished"][0]["detail"]
-    r = client.post(
-        "/api/calibration/measure",
-        json={
-            "devices": ["UC_ALineEBeam3", "UC_TC_Phosphor", "U_ICT"],
-            "shots": 5,
-            "write": True,
-        },
-    )
-    assert r.status_code == 200, r.text
-    item = manager.running_item()
-    assert item["name"] == "measure_shot_offsets"
-    assert item["kwargs"] == {"write": True, "shots": 5}
-    assert client.post(
-        "/api/calibration/measure", json={"devices": ["a", "b"], "shots": 0}
-    ).status_code in (400, 409)  # 0 shots is refused; the running item refuses first
 
 
 # ---------------------------------------------------------- save preset

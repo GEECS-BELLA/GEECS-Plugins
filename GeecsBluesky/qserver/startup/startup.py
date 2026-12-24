@@ -120,11 +120,7 @@ if _hermetic:
 else:
     # The configs repo: the trigger profiles (one ShotControl each) a plan's
     # trigger_profile argument resolves against, the experiment default from
-    # experiment_defaults.yaml, the setups apply_setup reads (per item), and the
-    # measured drain offsets.  Built BEFORE the namespace because each
-    # detector's drain_offset is seeded at construction — so a
-    # re-measurement reaches the worker at the next environment open, not
-    # mid-session.
+    # experiment_defaults.yaml, and the setups apply_setup reads (per item).
     _resolver = ConfigsRepoResolver(_experiment)
     # What this open reads, digested BEFORE the reads (a file saved during
     # the open then reads as changed, never as loaded); written as the
@@ -136,23 +132,9 @@ else:
     except (OSError, RuntimeError):  # advisory: the open goes on without a stamp
         logger.warning("environment inputs not digested; no stamp is written", exc_info=True)  # fmt: skip
         _inputs = None
-    try:
-        _offsets = _resolver.resolve_shot_offsets()
-    except Exception:  # noqa: BLE001 — worker must still start
-        # An unreadable or invalid shot_offsets.yaml must not stop the
-        # worker coming up — a scan at 1 Hz is unaffected by zero offsets.
-        # Loud, because at a tight rep rate it costs rows.
-        logger.warning(
-            "shot offsets not loaded — every drain offset stays 0.0, which "
-            "misjoins rows at a tight rep rate; fix the document or re-run "
-            "measure_shot_offsets",
-            exc_info=True,
-        )
-        _offsets = None
     # The scan-variable catalog, read once for which targets it declares
     # `kind: motor` (bound as CaMotor even where the DB tolerance is 0).
-    # Best-effort like the shot offsets: an unreadable
-    # catalog costs the opt-ins, not the worker.
+    # Best-effort: an unreadable catalog costs the opt-ins, not the worker.
     try:
         _catalog = _resolver.scan_variable_catalog().variables
     except Exception:  # noqa: BLE001 — worker must still start
@@ -165,11 +147,6 @@ else:
     namespace = GeecsNamespace.from_experiment(
         _experiment,
         path_provider=_path_provider,
-        drain_offsets=(
-            {name: entry.offset_s for name, entry in _offsets.devices.items()}
-            if _offsets is not None
-            else None
-        ),
         motor_targets=motor_targets(_catalog),
         # Devices served by native EPICS IOCs (native_devices.yaml).  NOT
         # best-effort: an unreadable registry fails the environment open —

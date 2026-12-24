@@ -1,7 +1,7 @@
 """GeecsDetector — a GEECS acquirer as a stock ophyd-async ``StandardDetector``.
 
 - :class:`GeecsTriggerLogic` — external edges only; its config signal, the
-  calibrated edge-to-stamp **drain offset**, is ``get_deadtime``.
+  **drain offset** a reader subtracts from the stamps, is ``get_deadtime``.
 - :class:`GeecsAcquireLogic` — a shot **is** ``acq_timestamp`` advancing.
   LabVIEW always acquires, so ``start_acquiring``/``ensure_stopped`` are
   no-ops; this logic owns the wait and its synchronous baseline.
@@ -75,8 +75,7 @@ SYSTIMESTAMP = "systimestamp"
 
 #: Seconds a shot may take to arrive after the fire: one trigger period (the
 #: single shot fires on the *next* edge) plus the device's exposure and
-#: drain, as measured.  One constant for every device until the calibration
-#: phase makes it a per-device budget.
+#: drain.  One constant for every device.
 DEFAULT_SHOT_TIMEOUT = 3.0
 #: Budget for reading one file plugin's ``WriteMessage`` on a failure path
 #: (:meth:`GeecsDetector.plugin_reasons`), seconds: a reason is best effort
@@ -100,9 +99,9 @@ class FlyTriggerInfo(TriggerInfo):
     The plan says the mode with the type, never with the event count: a
     :class:`FlyTriggerInfo` prepare takes the flying logics only (no
     per-event scalars): a plugin's stream, or — on a device with no plugin
-    that saves natively — its run-long LabVIEW-native saving, unbounded
-    (:data:`UNBOUNDED_TRIGGER_INFO`; a bounded prepare is refused there,
-    nothing of it can count); a plain :class:`TriggerInfo` is a strict shot.
+    that saves natively — its run-long LabVIEW-native saving.  Always
+    unbounded (:data:`UNBOUNDED_TRIGGER_INFO`; a bounded prepare is
+    refused); a plain :class:`TriggerInfo` is a strict shot.
     """
 
 
@@ -125,8 +124,8 @@ class GeecsTriggerLogic(DetectorTriggerLogic):
     Parameters
     ----------
     drain_offset :
-        Signal carrying the device's edge-to-stamp latency in seconds
-        (calibrated once by ``measure_shot_offsets``; ``0.0`` until then).
+        Signal carrying the correction the join subtracts from the device's
+        stamps, seconds (``0.0`` for a LabVIEW device).
     """
 
     def __init__(self, drain_offset: SignalR[float]) -> None:
@@ -560,9 +559,7 @@ class GeecsDetectorScalars(ScalarsView):
         device stream — its kickoff set it, and only ``trigger`` ever
         clears it —
         would find ``wait_for_idle`` returning at once, so every shot would
-        report complete without waiting for a stamp at all (a calibration
-        would then measure whole trigger periods and record them as drain
-        latencies).
+        report complete without waiting for a stamp at all.
         """
         acquire = self._owner._acquire
         acquire.fly = False
@@ -632,15 +629,6 @@ class GeecsDetector(StandardDetector):
         stale ``save=on`` is still cleared.
     shot_timeout :
         Seconds to wait for the stamp after a fire.
-    drain_offset :
-        This device's measured edge-to-stamp latency in seconds, relative to
-        the calibration's reference device (the
-        ``measure_shot_offsets`` plan writes it, the namespace reads it out
-        of the experiment's ``shot_offsets.yaml``).  It is the initial value
-        of the ``drain_offset`` config signal, which rides in every
-        descriptor and is what the s-file join corrects this device's stamps
-        by.  ``0.0`` — the default, and the value every device carried
-        before the calibration existed — means "stamps with the reference".
     """
 
     #: :meth:`zero_count` done in the current plugin session.
@@ -663,7 +651,6 @@ class GeecsDetector(StandardDetector):
         native_save: bool = False,
         hdf_plugins: Sequence[tuple[str, PathProvider]] = (),
         shot_timeout: float = DEFAULT_SHOT_TIMEOUT,
-        drain_offset: float = 0.0,
     ) -> None:
         self._geecs_device_name = device
         per_variable = {k.lower(): v for k, v in (datatypes or {}).items()}
@@ -690,7 +677,9 @@ class GeecsDetector(StandardDetector):
         self.connected_status = epics_signal_r(
             str, ca_pv(experiment, device, "CONNECTED")
         )
-        self.drain_offset = soft_signal_rw(float, float(drain_offset), units="s")
+        # Always 0.0: a LabVIEW device's stamps are joined as they are.  A native
+        # detector's own signal carries its live trigger-to-stamp lag.
+        self.drain_offset = soft_signal_rw(float, 0.0, units="s")
         self._scalars: list[SignalR] = list(scalars)
         self._acquire = GeecsAcquireLogic(
             self.acq_timestamp, device, shot_timeout=shot_timeout
@@ -980,25 +969,22 @@ class GeecsDetector(StandardDetector):
         frame while arming, a missing directory) is lost and the failure
         reads as a bare timeout on the PV.  ``WriteMessage`` holds the
         reason; it is attached to the exception as a note.  A fly prepare
-        on a device without a plugin is admitted only as **run-long
-        LabVIEW-native saving** — :data:`UNBOUNDED_TRIGGER_INFO`, once per
-        run, a stream's prepare of a native saver: the device cannot count
-        a bounded batch (nothing of it counts), and one with no saving
-        controls has nothing to record.  Both are refused here, before any
-        move.
+        is :data:`UNBOUNDED_TRIGGER_INFO`, once per run: a plugin's stream,
+        or a native saver's run-long LabVIEW saving.  A bounded one (a
+        counted batch), and one on a device with neither a plugin nor saving
+        controls, are refused here, before any move.
         """
-        if self._is_fly_prepare(value) and not self._hdf_ios:
-            if self._native_logic is None:
+        if self._is_fly_prepare(value):
+            if value.number_of_events:
+                raise GeecsConfigurationError(
+                    f"{self._geecs_device_name}: a fly prepare is unbounded, once per "
+                    f"run (no counted batch of {value.number_of_events})"
+                )
+            if not self._hdf_ios and self._native_logic is None:
                 raise GeecsConfigurationError(
                     f"{self._geecs_device_name} has no file plugin and no LabVIEW "
                     "saving controls: it cannot stream frames — list its scalars "
                     "only"
-                )
-            if value.number_of_events:
-                raise GeecsConfigurationError(
-                    f"{self._geecs_device_name} has no file plugin: it cannot count "
-                    f"a batch of {value.number_of_events}; its LabVIEW-native "
-                    "saving is run-long — prepare it unbounded, once per run"
                 )
         try:
             await super().prepare(value)

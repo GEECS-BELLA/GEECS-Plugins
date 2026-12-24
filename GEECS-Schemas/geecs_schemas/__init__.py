@@ -186,7 +186,6 @@ from geecs_schemas.setup import (
     step_role,
     step_variable,
 )
-from geecs_schemas.shot_offsets import SHOT_OFFSETS_FILENAME, DeviceOffset, ShotOffsets
 from geecs_schemas.references import READ_AS, REFERS_TO, references
 from geecs_schemas.storage import (
     KIND_STORAGE,
@@ -379,9 +378,6 @@ __all__ = [
     "AnalyzerRef",
     "HimgJob",
     "ScalarJob",
-    # shot_offsets
-    "ShotOffsets",
-    "SHOT_OFFSETS_FILENAME",
     # setup (a named device state: <experiment>/setups/<name>.yaml)
     "Setup",
     "SetupSetStep",
@@ -403,7 +399,6 @@ __all__ = [
     "step_role",
     "step_variable",
     "WaitStep",
-    "DeviceOffset",
     # log_entry
     "LogEntry",
     "EntryCreate",
@@ -451,7 +446,6 @@ SCHEMA_REGISTRY: dict[str, type[VersionedSchemaModel]] = {
     "interlocks": InterlockSet,
     "derived_channels": DerivedChannels,
     "archive_policy": ArchivePolicy,
-    "shot_offsets": ShotOffsets,
     "native_devices": NativeDevices,
     "family_file": FamilyFile,
     "panel_devices": PanelDevices,

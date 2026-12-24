@@ -26,8 +26,8 @@ Devices reach the engine two ways, both as stock EPICS signals:
   `NativeArrayDetector`; `native_motor.py`; `native_setpoint.py`), the shot
   witness (`witness.py`) and the GEECS scan-mode control (`scan_mode.py`).
 - `plans/` — the registered plans (`plan_names.GEECS_PLAN_NAMES`: `count`,
-  `sweep`, `optimize`, and the utilities `mv`, `apply_setup`,
-  `release_scan_mode` and the two shot-offset calibration plans), bound in
+  `sweep`, `optimize`, and the utilities `mv`, `apply_setup`
+  and `release_scan_mode`), bound in
   `registry.py`. `on_demand.py` is the strict slot (one shot-table row per
   fire), `fly.py` the fly mode, `shot_gate.py` the hold for a shot gate's
   permission, `scan_mode.py` the GEECS scan-mode bracket, `claim_scan.py` the

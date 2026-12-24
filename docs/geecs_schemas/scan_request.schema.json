@@ -2,9 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
     "AcquisitionMode": {
-      "description": "How shots are taken.\n\nAttributes\n----------\nFREE_RUN : str\n    The trigger free-runs at the machine repetition rate; devices are\n    matched up by their timestamps afterwards.\nSTRICT : str\n    The scan fires each shot itself and requires every device to report\n    in before the next one \u2014 slower, but nothing is ever missing.",
+      "description": "How shots are taken.\n\nAttributes\n----------\nSTRICT : str\n    The scan fires each shot itself and requires every device to report\n    in before the next one.",
       "enum": [
-        "free_run",
         "strict"
       ],
       "title": "AcquisitionMode",
@@ -24,7 +23,7 @@
         "acquisition": {
           "$ref": "#/$defs/AcquisitionMode",
           "default": "strict",
-          "description": "'strict' fires shot by shot and guarantees every device is in every row; 'free_run' lets the trigger run at the machine rate and matches devices up by timestamp."
+          "description": "'strict' fires shot by shot and guarantees every device is in every row."
         },
         "save_sets": {
           "description": "Names of the save sets \u2014 reusable named device groups \u2014 recorded for this scan; devices are unioned across them. Each names the devices that get guarantees (completeness, dialogs, images, rituals). A bare string is accepted and stored as a one-element list. Empty means no required devices beyond scan bookkeeping.",

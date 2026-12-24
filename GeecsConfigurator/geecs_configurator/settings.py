@@ -9,13 +9,12 @@ origins are the surfaces that embed the editor, a site value.
 
 **The commit path** is on when ``GEECS_CONFIGURATOR_STATE_DIR`` and
 ``GEECS_CONFIGURATOR_ORIGIN`` (the configs repo's git URL) are both set:
-the service keeps its bare repository, live checkout, staging worktrees and
-inbox under the state directory, and the configs root it serves is the live
+the service keeps its bare repository, live checkout and staging worktrees
+under the state directory, and the configs root it serves is the live
 checkout (the configs-root keys are then not read). Unset, it is read-only
 over the configs root, as on a laptop. The commit identity
-(``_COMMITTER_NAME``, ``_COMMITTER_EMAIL``) and the inbox's author
-(``_INBOX_AUTHOR``) have neutral defaults; ``_GITHUB_REPO`` (``owner/name``)
-gives a proposed change its compare link.
+(``_COMMITTER_NAME``, ``_COMMITTER_EMAIL``) has neutral defaults;
+``_GITHUB_REPO`` (``owner/name``) gives a proposed change its compare link.
 
 The **GitHub App** is on when ``_GITHUB_APP_ID``, ``_GITHUB_INSTALLATION_ID``
 and ``_GITHUB_APP_KEY_FILE`` (the private key, a secrets file beside
@@ -127,8 +126,6 @@ class Settings:
     branch: str = "main"
     committer_name: str = "GEECS configurator"
     committer_email: str = "configurator@geecs.invalid"
-    inbox_author: str = "GEECS worker via configurator"
-    reconcile_seconds: float = 5.0
     github_repo: str = ""
     fetch_seconds: float = 60.0
     share_clone: Path | None = None
@@ -187,12 +184,11 @@ class Settings:
         if not port.isdigit():
             raise SettingsError(f"{_P}PORT is not a port: {port!r}")
         try:
-            every = float(get("RECONCILE_SECONDS") or "5")
             fetch_every = float(get("FETCH_SECONDS") or "60")
             apply_every = float(get("APPLY_SECONDS") or "30")
         except ValueError:
             raise SettingsError(
-                f"{_P}RECONCILE_SECONDS, _FETCH_SECONDS and _APPLY_SECONDS are seconds"
+                f"{_P}FETCH_SECONDS and _APPLY_SECONDS are seconds"
             ) from None
         app = (
             get("GITHUB_APP_ID"),
@@ -231,8 +227,6 @@ class Settings:
             branch=get("BRANCH") or "main",
             committer_name=get("COMMITTER_NAME") or cls.committer_name,
             committer_email=get("COMMITTER_EMAIL") or cls.committer_email,
-            inbox_author=get("INBOX_AUTHOR") or cls.inbox_author,
-            reconcile_seconds=every,
             github_repo=get("GITHUB_REPO"),
             fetch_seconds=fetch_every,
             share_clone=Path(share) if share else None,

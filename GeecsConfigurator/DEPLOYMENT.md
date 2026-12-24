@@ -30,7 +30,7 @@ as "everything".
 
 What follows from that:
 
-- **Writes.** A save, a maintainer-tier proposal or an inbox publish outside
+- **Writes.** A save or a maintainer-tier proposal outside
   the owned paths is refused with a 403, before anything is staged. That
   includes a path through a symbolic link that leaves an owned folder. Every
   experiment can still be browsed: another facility's documents are served
@@ -158,7 +158,6 @@ The steps below run as the admin account unless they say otherwise.
    # a committer per box, so the log and git history say which box committed
    GEECS_CONFIGURATOR_COMMITTER_NAME=GEECS configurator (<facility>)
    GEECS_CONFIGURATOR_COMMITTER_EMAIL=configurator+<facility>@<domain>
-   GEECS_CONFIGURATOR_INBOX_AUTHOR=GEECS worker (<facility>) via configurator
    GEECS_CONFIGURATOR_SHARE_CLONE=<the share's clone of the configs repo>
    # per box: where it listens and which surfaces may embed its editor
    GEECS_CONFIGURATOR_BIND=<interface it serves on>
@@ -256,8 +255,8 @@ App's installation on the configs repo until the hour has passed (or remove
 the configs repo from the installation): that stops a token the thief
 already minted, and it stops every box meanwhile. For a box merely retired,
 stopping its service is enough: its token lives only in its memory. A box
-whose key is deleted and whose service still runs answers 502 to saves, and
-its inbox backs off, once its token expires. Then remove `/etc/geecs/configurator/github-app.pem` from the box. To
+whose key is deleted and whose service still runs answers 502 to saves
+once its token expires. Then remove `/etc/geecs/configurator/github-app.pem` from the box. To
 give the box a new key, repeat step 1. Nothing else on the box changes.
 
 ## Switching the configs root
@@ -276,8 +275,7 @@ After the switch:
 - the share's clone (`GEECS_CONFIGURATOR_SHARE_CLONE`) is fast-forwarded by
   the configurator after every accepted change, so LabVIEW keeps reading the
   file it always read; it is **read-only for humans and services**;
-- the worker writes its one file (`shot_offsets.yaml`) into the inbox
-  (`GEECS_CONFIGS_WRITE_ROOT`), and the configurator commits it;
+- the worker writes nothing into the configs tree;
 - the scanner saves presets through the configurator (`--configurator-url`);
 - the analysis documents (recipes, `.himg` and scalar-columns jobs, groups) are saved through
   the configurator: the portal's Analysis tab opens them in its embedded
@@ -305,7 +303,7 @@ After the switch:
 ### 1. The share's edits, committed once (the maintainer's credential)
 
 The share's clone may hold edits made by hand or by the old writers (the
-scanner's presets, the worker's shot offsets, the portal's editor): changed
+scanner's presets, the portal's editor): changed
 files, new (untracked) ones, and an IDE's folder. They are committed once,
 from any clone of the configs repo, before anything fast-forwards the share;
 the share itself is then only brought level with `main`:
@@ -382,7 +380,6 @@ error. Run from "Leaving the trial", this check is that list's step 3.
 ```
 GEECS_CONFIGURATOR_SHARE_CLONE=<the share's configs clone, the old GEECS_CONFIGS_ROOT>
 GEECS_CONFIGS_ROOT=<STATE_DIR>/live
-GEECS_CONFIGS_WRITE_ROOT=<STATE_DIR>/inbox
 GEECS_CONFIGURATOR_SCANNER_URL=<experiment>=http://127.0.0.1:<its scanner's port>,<instance experiment>=http://127.0.0.1:<its scanner's port>
 GEECS_CONFIGURATOR_ARCHIVER_COMMAND=<the archiver env's bin>/geecs-archiver
 GEECS_SCANNER_EXTRA_ARGS=<as before> --configurator-url http://<the configurator's bind address>:<GEECS_CONFIGURATOR_PORT>
@@ -474,9 +471,7 @@ Room no Edit links; a scanner whose origin is missing from the list opens the
 drawer and fails its first read (the browser's console names CORS).
 
 The worker, the scanner and the configurator run as the one service account,
-which reads `<STATE_DIR>` (mode 0755) and writes the inbox (the configurator
-creates each owned experiment's folder there at its start; a new experiment needs
-a configurator restart).
+which reads `<STATE_DIR>` (mode 0755).
 
 ### 3. The rendered config.ini (by hand)
 
@@ -566,8 +561,7 @@ experiment's device. From a browser on the configurator's page:
 - **Nothing writes the live checkout.** An untracked or edited file there
   stops its every fast-forward (`/healthz` and `/log` say so) until it is
   removed by hand. A new experiment's folder goes into the configs repo by
-  pull request; then restart `geecs-configurator` (it creates the inbox
-  folder at start). `deploy/experiment.sh up` refuses to scaffold into the
+  pull request. `deploy/experiment.sh up` refuses to scaffold into the
   live checkout and says so.
 - **A save during an apply pass is answered busy** (503, `Retry-After: 60`):
   the pass holds the repository while the worker reopens (a minute or
@@ -576,8 +570,7 @@ experiment's device. From a browser on the configurator's page:
 
 ### Rollback
 
-Put back `GEECS_CONFIGS_ROOT` (the share's clone), empty
-`GEECS_CONFIGS_WRITE_ROOT`, drop `--configurator-url`,
+Put back `GEECS_CONFIGS_ROOT` (the share's clone), drop `--configurator-url`,
 restore `config.ini`'s two paths, re-render and
 restart as in steps 4 and 5. The share's clone is current with main, so
 nothing is lost; presets then cannot be saved from the scanner until the
