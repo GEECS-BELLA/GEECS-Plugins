@@ -60,12 +60,12 @@ teams: a monorepo of independent Python packages managed by
 | `GeecsArchiver/` | Deploy recipe for the EPICS Archiver Appliance and the tool that derives its archive set | `geecs-archiver` |
 | `GEECS-Interlocks/` | Software interlock server: reports SAFE / WARNING to Master Control and the shot gate, never acts on devices; web page with Arm and Reload | `geecs-interlocks serve` |
 | `GeecsTroubleshoot/` | Click what is wrong with a device, an IOC or a scanner: read-only checks run and are posted to the operations logbook | `geecs-troubleshoot`, :8950 |
+| `GEECS-MCP/` | MCP server for AI agents, a thin HTTP client of the scanner, portal and logbook; `--read-only` finds faults by looking alone | `python -m geecs_mcp` |
 
-**Paused and legacy.**
+**Legacy.**
 
 | Package | Purpose | Entry point / port |
 |---|---|---|
-| `GEECS-MCP/` | **Maintenance only** (no new features, kept working) until the foundational work is complete. MCP server for AI agents, a thin HTTP client of the scanner, portal and logbook | `python -m geecs_mcp` |
 | `LogMaker4GoogleDocs/` | **Legacy**: Google Docs experiment-log uploader, being replaced by `GeecsLogbook/` | library |
 
 Each package has its own `README.md`, `CLAUDE.md` and `CHANGELOG.md` and is
@@ -111,7 +111,7 @@ graph TD
     Interlocks[GEECS-Interlocks]
     Troubleshoot[GeecsTroubleshoot]
     Worker[GeecsAnalysisWorker]
-    MCP["GEECS-MCP (maintenance)"]
+    MCP["GEECS-MCP"]
   end
   subgraph services["Services"]
     Bluesky[GeecsBluesky]

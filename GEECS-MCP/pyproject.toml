@@ -23,6 +23,9 @@ anyio = ">=4.0"
 # talks to (DESIGN.md).  Async, one client per service.
 httpx = ">=0.27"
 
+# The facility's Ansible inventory, which names the IOC hosts (the look tools).
+pyyaml = ">=6.0"
+
 # The one opt-in that moves image bytes through model context: the
 # bounded thumbnail of a figure (get_scan_figure thumbnail=true).
 pillow = ">=10.0"

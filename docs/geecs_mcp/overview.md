@@ -1,9 +1,5 @@
 # GEECS MCP Server — overview
 
-!!! note "Maintenance only"
-    No new features until the foundational work is complete, but kept
-    working: its contract tests gate merges.
-
 **GEECS-MCP** is the GEECS server for AI agents: the entry point for
 every write OSPREY's htu-assistant makes to the machine, and the reads a
 closed loop needs. It is one server, bound to the main experiment's
@@ -177,7 +173,7 @@ Two rules sit on top of the classes:
 
 ## Configuration and deployment
 
-Configuration is only the `[mcp]` section of the service account's
+Configuration is the `[mcp]` section of the service account's
 `~/.config/geecs_python_api/config.ini`:
 
 ```ini
@@ -189,6 +185,10 @@ logbook_url = http://<services host>:8400
 
 The deployment renders it from the site profile; an unset URL makes that
 service's verbs answer `service_unreachable` naming the key.
+A second server, `python -m geecs_mcp --read-only`, runs on a person's own
+machine for finding out why something does not work: the read tools and
+look tools (a device, an IOC's log and values, its host, the past), and no
+tool that writes or halts. It needs a few more keys.
 `GEECS-MCP/deploy/DEPLOYMENT.md` is the full key inventory and the
 deployment runbook. Two transports exist: **stdio** (the dev loop — the
 agent framework launches the server as a subprocess) and **central HTTP**

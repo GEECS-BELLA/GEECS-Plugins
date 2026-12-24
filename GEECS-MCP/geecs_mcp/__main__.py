@@ -30,11 +30,19 @@ def main() -> None:
     )
     parser.add_argument("--host", default="0.0.0.0", help="http bind host")
     parser.add_argument("--port", type=int, default=8100, help="http bind port")
+    parser.add_argument(
+        "--read-only",
+        action="store_true",
+        help="the read tools and the look tools (IOC hosts over ssh included), no write or halt; stdio alone",
+    )
     args = parser.parse_args()
+    if args.read_only and args.transport != "stdio":
+        # http has no authentication: whoever reaches it would read the hosts
+        parser.error("--read-only is served over stdio alone")
     logging.basicConfig(level=logging.INFO)
-    from geecs_mcp.server import create_server
+    from geecs_mcp.server import create_read_only_server, create_server
 
-    server = create_server()
+    server = create_read_only_server() if args.read_only else create_server()
     if args.transport == "http":
         server.run(transport="http", host=args.host, port=args.port)
     else:
