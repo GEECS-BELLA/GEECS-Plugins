@@ -151,11 +151,12 @@ steps are:
   LabVIEW device's have the names of the GEECS database, an EPICS device's its
   own (`trigger_source`, not `Trigger.Source`);
 - under the value is what it takes: its units and limits, or its words;
-- **Validate** marks a name or a value that does not fit the device,
-  at its field. It gives a warning for what it cannot be sure of: a device
+- **Validate** marks a name or a value that does not fit the device, at its
+  field. It gives a warning for what it cannot be sure of: a device
   disconnected now, a LabVIEW name in another spelling, a value it has no list
-  of words for, a device still being moved to EPICS, or a list the scanner
-  could not read whole. Saving is not refused over these;
+  of words for, a word the GEECS database does not list for a LabVIEW choice
+  with long words or very many, a device still being moved to EPICS, or a list
+  the scanner could not read whole. Saving is not refused over these;
   **Save** asks the scanner's own check, as before.
 
 For an experiment whose scanner this box does not reach, the page says the

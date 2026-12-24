@@ -569,6 +569,14 @@ def test_a_device_not_in_the_registry_yet_is_written_through_the_gateway() -> No
     by_name = _by_name(_list(_Files(_NATIVE, panel), db))
     # the panel file and the DB; the registry too; the panel file alone
     assert [by_name[d][0].trigger_by_gateway for d in ("U_New", "U_S1H", "Loop")] == [True, False, False]  # fmt: skip
+    # a registry never read proves nothing of what is not in it; its last good copy does
+    unread = _list(_Files(OSError("gone"), panel), db).devices()
+    assert not unread.complete and not any(d.trigger_by_gateway for d in unread.devices)
+    files = _Files(_NATIVE, panel)
+    kept = _list(files, db)
+    kept.devices()
+    files.native = OSError("gone")
+    assert _by_name(kept)["U_New"][0].trigger_by_gateway
     # a setup's view of it stays the IOC's
     assert by_name["U_New"][0].source == "native" and by_name["U_New"][1]["current_sp"].writable  # fmt: skip
 

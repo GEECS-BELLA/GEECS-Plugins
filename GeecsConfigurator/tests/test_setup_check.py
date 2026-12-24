@@ -274,8 +274,6 @@ def test_a_profile_written_for_its_devices_is_right() -> None:
     (_write("U_Box", "single_shot", "on"), "value", "takes a number"),
     (_write("U_Box", "single_shot", "1.0"), "value", "takes a whole number, not '1.0'"),
     (_write("DG-Shot", "Trigger.ExecuteSingleShot", "yes"), "value", "takes one of on, off"),
-    (_write("DG-Shot", "Trigger.Source", "Singel shot extrnal rising edges"), "value", "takes one of Internal, Single shot"),
-    (_write("DG-Shot", "Trigger.Source", "1"), "value", "takes one of Internal"),  # text has no positions
     (_write("DG-Shot", "Slot", "7"), "value", "takes one of off, 1, 2"),
 ])  # fmt: skip
 def test_a_write_the_worker_could_not_make_is_a_problem(write: dict, field: str, says: str) -> None:  # fmt: skip
@@ -287,6 +285,9 @@ def test_a_write_the_worker_could_not_make_is_a_problem(write: dict, field: str,
 @pytest.mark.parametrize("write, field, says", [
     (_write("dg-shot", "Trigger.Source", "Internal"), "device", "spelled DG-Shot"),
     (_write("DG-Shot", "Trigger.ExecuteSingleShot", "0"), "value", "position (on): write the word"),
+    # served as text, so nothing refuses it, and the DB's list may be old
+    (_write("DG-Shot", "Trigger.Source", "Singel shot extrnal rising edges"), "value", "not one of the words the GEECS DB lists for Trigger.Source: Internal, Single shot"),
+    (_write("DG-Shot", "Trigger.Source", "1"), "value", "not one of the words"),  # text has no positions
     (_write("dg_shot", "Trigger.Source", "Internal"), "device", "spelled DG-Shot"),
     (_write("DG-Shot", "amplitude.ch ab", "4.0"), "variable", "spelled Amplitude.Ch AB"),
     (_write("DG-Shot", "Amplitude Ch_AB", "4.0"), "variable", "spelled Amplitude.Ch AB"),
@@ -304,7 +305,7 @@ def test_an_incomplete_list_proves_no_name_of_a_write_wrong() -> None:
 
 
 def test_a_misspelled_labview_device_is_judged_on() -> None:
-    out = _profile(_write("dg-shot", "Bogus", "1"), _write("dg-shot", "Trigger.Source", "Bogus"))  # fmt: skip
+    out = _profile(_write("dg-shot", "Bogus", "1"), _write("dg-shot", "Slot", "Bogus"))  # fmt: skip
     assert [p.loc[2:] for p in out.problems] == [[0, "variable"], [1, "value"]]
     assert [w.loc[2:] for w in out.warnings] == [[0, "device"], [1, "device"]]
 
@@ -346,8 +347,12 @@ def test_an_older_scanners_list_checks_setups_and_no_profile() -> None:
     assert not out.checked and "older version" in out.detail
 
 
-def test_a_setup_is_judged_by_a_long_choices_words_too() -> None:
+def test_a_setups_word_the_db_does_not_list_for_a_text_is_a_warning() -> None:
+    """A real enum's wrong word stays a problem; a text's is refused by nothing, and a device may send "2" as "2.000000"."""
     listed = DeviceList.model_validate({"devices": [LABVIEW], "complete": True, "detail": ""})  # fmt: skip
-    steps = [{"do": do, "device": "DG-Shot", "variable": "Trigger.Source", field: word} for do, field in (("set", "value"), ("check", "expected")) for word in ("Internal", "Bogus")]  # fmt: skip
+    steps = [{"do": do, "device": "DG-Shot", "variable": "Trigger.Source", field: word} for do, field in (("set", "value"), ("check", "expected")) for word in ("Internal", "2.000000")]  # fmt: skip
+    steps.append(_set("DG-Shot", "Slot", "2.000000"))
     out = check_devices(Setup.model_validate({"name": "s", "steps": steps}), listed)
-    assert [p.loc for p in out.problems] == [["steps", 1, "value"], ["steps", 3, "expected"]]  # fmt: skip
+    assert [p.loc for p in out.problems] == [["steps", 4, "value"]]
+    assert [w.loc for w in out.warnings] == [["steps", 1, "value"], ["steps", 3, "expected"]]  # fmt: skip
+    assert all("the words the GEECS DB lists" in w.msg for w in out.warnings)

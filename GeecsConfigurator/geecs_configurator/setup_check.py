@@ -18,7 +18,8 @@ A trigger profile's write is the scan worker's instead, by the list's
 ``trigger``: a native device's role by its exact name, a bit by its state's
 name, and every value the text that is sent. The gateway takes a LabVIEW name
 in any case or punctuation, so another spelling is a warning; so is a value
-nothing here can judge (free text, a state whose words are not known now), and
+nothing here can judge (free text, a state whose words are not known now), as
+in a setup is a word the DB does not list for a choice served as text, and
 a device the worker still writes through the gateway while the list has its
 EPICS names. The scanner's preflight, which a save asks, refuses a role or a
 kind of value the worker cannot load; the states' names, the limits and the
@@ -124,7 +125,7 @@ def _finite(value: str | int | float) -> bool:
 
 
 def check_problem(step: SetupCheckStep, var: Variable) -> str | None:
-    """Why *var* never reads what *step* expects; ``None``: it may, or what it reads is not known."""
+    """Why *var* never reads what *step* expects (a text's words are the DB's, no proof); ``None``: it may, or what it reads is not known."""
     value, slack = step.expected, step.tolerance
     if not _finite(value):
         return "the number is infinite, or too large"
@@ -132,7 +133,7 @@ def check_problem(step: SetupCheckStep, var: Variable) -> str | None:
     if words:
         if any(setup_value_matches(value, word, slack) for word in words):
             return None
-        return f"{var.name} reads one of {', '.join(words)}, not {value!r}"
+        return _unlisted(value, var) if var.kind == "text" else f"{var.name} reads one of {', '.join(words)}, not {value!r}"  # fmt: skip
     if words is None or var.kind != "number":
         return None
     if isinstance(value, str):
@@ -142,11 +143,18 @@ def check_problem(step: SetupCheckStep, var: Variable) -> str | None:
     return None
 
 
+def _unlisted(value: str | int | float, var: Variable) -> str:
+    """What is said of a word the DB does not list for a LabVIEW choice served as text: no more than a doubt, since nothing refuses it and the DB's list may be old."""
+    return f"{value!r} is not one of the words the GEECS DB lists for {var.name}: {', '.join(var.options)}"  # fmt: skip
+
+
 def _set_word(value: str | int | float, var: Variable) -> tuple[str, bool] | None:
     """:func:`set_finding` for a choice or a text; a number picks a choice by position."""
     states = var.options
     if isinstance(value, str):
         if states and value not in states:
+            if var.kind == "text":
+                return _unlisted(value, var), False
             return f"{var.name} takes one of {', '.join(states)}, not {value!r}", True
         return None
     whole = value == int(value) and value >= 0
@@ -184,6 +192,8 @@ def _written_word(value: str, var: Variable, source: str) -> tuple[str, bool] | 
         return f"{value!r} was not judged: {var.name} {unknown}", False
     if text in words:
         return None
+    if var.kind == "text":
+        return _unlisted(value, var), False
     number = _number(text)
     if source == "gateway" and var.kind == "choice" and number is not None:
         numeric = [n for n in map(_number, words) if n is not None]
@@ -262,7 +272,7 @@ def _judge_step(
         if var.readback_pv is None:
             yield "variable", f"{var.name} is written only: nothing reads it back", True
         elif said := check_problem(step, var):
-            yield "expected", said, True
+            yield "expected", said, var.kind != "text"
         return
     if not var.writable:
         target = next((v for v in device.variables if v.name == var.set_as), None)

@@ -245,7 +245,9 @@ class DeviceList:
         in_db = {normalize_component(d) for d in both}
         for device in native:
             here = normalize_component(device.name) in in_db
-            device.trigger_by_gateway = here and device.name not in registered
+            # a registry never read says nothing of what is not in it
+            absent = registered is not None and device.name not in registered
+            device.trigger_by_gateway = here and absent
         found = native + (self._gateway(mine, policy, asks, sources) if mine else [])
         pvs = list(dict.fromkeys(pv for pv, _ in asks))
         answers = dict(zip(pvs, self._read_ctrl(pvs))) if pvs else {}
@@ -259,11 +261,12 @@ class DeviceList:
 
     def _native(
         self, policy: Any, asks: _Asks, sources: _Sources
-    ) -> tuple[list[DeviceOut], list[str], set[str]]:
-        """The devices of the two files, every name in them, and the registry's own; one that does not resolve is left out, saying why."""
+    ) -> tuple[list[DeviceOut], list[str], Optional[set[str]]]:
+        """The devices of the two files, every name in them, and the registry's own (``None``: never read); one that does not resolve is left out, saying why."""
         from geecs_schemas import NativeDevices, PanelDevices
 
-        native = sources.take(*self._files.native()) or NativeDevices()
+        read = sources.take(*self._files.native())
+        native = read or NativeDevices()
         panel = sources.take(*self._files.panel()) or PanelDevices()
         names = list(dict.fromkeys([*native.devices, *panel.devices]))
         out = []
@@ -272,7 +275,7 @@ class DeviceList:
                 out.append(self._native_device(name, native, panel, policy, asks))
             except KeyError as exc:  # the files disagree, or give no axes
                 sources.details.append(str(exc.args[0]))
-        return out, names, set(native.devices)
+        return out, names, None if read is None else set(native.devices)
 
     def _native_device(
         self, name: str, native: Any, panel: Any, policy: Any, asks: _Asks

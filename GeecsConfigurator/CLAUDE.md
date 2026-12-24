@@ -285,7 +285,9 @@ second confirmation layer is added.
   GEECS name (another case or punctuation names the same PV: a warning); every
   value is the text that is sent. A value nothing here can judge (free text, a
   state whose words are not known now) is a warning, so the page never vouches
-  for it. No limits is no finding: the worker needs none. A device the panel
+  for it; so is, here and in a setup, a word the GEECS DB does not list for a
+  LabVIEW choice too long for an EPICS enum: it is served as text, nothing
+  refuses another word, and the DB's list may be old. No limits is no finding: the worker needs none. A device the panel
   file has and the registry does not, still in the GEECS DB
   (`trigger_by_gateway`), is not judged: the worker writes it through the
   gateway while the list has its EPICS names. A list with no `trigger` at all
