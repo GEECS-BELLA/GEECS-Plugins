@@ -271,7 +271,7 @@ def _log_files(folder: Path) -> dict[str, Answer]:
             body = json.loads(path.read_text(encoding="utf-8"))
             if dt.datetime.fromisoformat(body["read"]).tzinfo is None:
                 raise ValueError("a time without its zone")
-            found[path.stem] = {"read": body["read"], "services": dict(body["services"])}  # fmt: skip
+            found[path.stem] = {"read": body["read"], "services": {n: s for n, s in body["services"].items() if s["seen"]}}  # fmt: skip
         except (OSError, ValueError, TypeError, KeyError):
             lost += 1
     if not found:

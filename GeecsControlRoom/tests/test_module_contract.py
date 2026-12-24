@@ -54,6 +54,8 @@ async def test_a_devices_writes_are_its_own_alone(room) -> None:
     found = (await room.client.get("/api/devices/ps1/writes")).json()["writes"]
     assert {(w["device"], w["role"], w["operator"]) for w in found} == {("ps1", "reset", "ann")}  # fmt: skip
     assert {"time", "value", "axis", "outcome", "attempt", "id", "detail", "canopy_code"} <= set(found[0])  # fmt: skip
+    await put(room, "ps2", role="reset", value=1)
+    assert len((await room.client.get("/api/devices/ps1/writes")).json()["writes"]) == len(found)  # fmt: skip
     assert (await room.client.get("/api/devices/nobody/writes")).json() == {"writes": []}  # fmt: skip
 
 

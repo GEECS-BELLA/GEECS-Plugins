@@ -271,8 +271,10 @@ async def _writes(module: ModuleClient, name: str) -> tuple[int, Any]:
     status, body = await module.get("/journal", device=name, entries=WRITES)
     if status != 200:
         return status, body
-    # a module from before the filter answers with every device's rows
-    return 200, {"writes": [w for w in body if w["device"] == name]}
+    if any(w["device"] != name for w in body):
+        # a module from before the filter: this device's rows may be further back
+        return 502, {"code": "module_too_old", "detail": "the module does not give one device's writes"}  # fmt: skip
+    return 200, {"writes": body}
 
 
 def router(settings: Settings, embed: Embed) -> APIRouter:

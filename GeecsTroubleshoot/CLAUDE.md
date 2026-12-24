@@ -34,8 +34,9 @@ small: a subject, a problem, a list of checks.
 - **Say what the source says.** `iocs.json` knows a container runs, never that
   its IOC serves; a LabVIEW device's connection is all that is known of it.
 - **An error line in a log is not a fault.** Healthy IOCs print some at every
-  start, so `ioc_log` tells only what few other IOCs print, and calls it a
-  problem only while it repeats. Which bit of a device is a fault is its
+  start, so `ioc_log` calls a line a problem only while it repeats, and tells
+  an older one only when few other IOCs print it. A device's error text stays
+  after its error: it is quoted, and is a problem only with the device's state. Which bit of a device is a fault is its
   family file's `fault`, never its alarm: a motor in alarm marks "done moving".
 - **No key here that can write.** Canopy's journal needs one that also sets
   devices, so the Control Room reads it (`/api/devices/<name>/writes`).

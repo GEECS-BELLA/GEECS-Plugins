@@ -43,13 +43,13 @@ FAULTS = ("error", "stale", "not answering", "unreachable")
 #: Its words for a value that is not being read now.
 LOST = ("not answering", "unreachable", "stale", "unknown")
 #: An error text that says there is none.
-NO_ERROR = re.compile(r"(0\W*)?(no error|none|ok|status ok)\W*", re.IGNORECASE)
+NO_ERROR = re.compile(r"[\d\W]*(no errors?( detected)?|none|ok|status ok)\W*|[+-]?0+", re.IGNORECASE)  # fmt: skip
 #: How far back a write from the pages is told.
 WRITES_BACK = dt.timedelta(hours=24)
 #: IOC logs older than this say nothing of now (they are read every few minutes).
 LOG_OLD = dt.timedelta(minutes=20)
-#: A line this recent when the log was read, and printed this often, is still being printed.
-LOG_NOW, REPEATS = dt.timedelta(minutes=10), 3
+#: A line printed in this many different minutes of so long is still being printed (a flood is read in glimpses, minutes apart).
+LOG_NOW, REPEATS = dt.timedelta(minutes=15), 3
 #: An older line is kept with the case and not told.
 LOG_BACK = dt.timedelta(days=2)
 #: The time a program put before its own line.
@@ -144,21 +144,30 @@ def _said(role: Answer) -> Optional[str]:
 
 
 async def device_message(ctx: Context) -> list[Finding]:
-    """The device's own words: its error texts and the fault bits that are on, where its family serves any."""
+    """The device's own words: the fault bits that are on and its error texts, where its family serves any.
+
+    An error text stays after the error has passed, so alone it is no fault.
+    """
     body = await ctx.reads.device(ctx.experiment, ctx.case.subject.name)
     if (family := load_families().get(body.get("family") or "")) is None:
         return []
     # the family says which bit is a fault: a motor in alarm marks "done moving" too
     faults = {r.name for r in family.roles if r.fault}
     texts = {r.name for r in family.roles if r.text and "error" in r.name}
-    said = [_said(r) for r in body.get("roles") or [] if r["role"] in faults | texts]
-    if not said:
+    roles = body.get("roles") or []
+    on = [_said(r) for r in roles if r["role"] in faults]
+    last = [_said(r) for r in roles if r["role"] in texts]
+    if not on + last:
         return []
-    if found := [s for s in said if s]:
-        return [Finding(check="device_message", state="problem", text="It reports " + "; ".join(found))]  # fmt: skip
-    if None in said:
+    parts = []
+    if bits := [s for s in on if s]:
+        parts.append("It reports " + "; ".join(bits))
+    if words := [s for s in last if s]:
+        parts.append(f"The last it said of an error, which may have passed: {'; '.join(words)}")  # fmt: skip
+    if not parts and None in on + last:
         raise Unread("some of its own error and fault values cannot be read now")
-    return [Finding(check="device_message", state="ok", text="It reports no error or fault of its own")]  # fmt: skip
+    bad = bits or (words and body.get("state") in FAULTS)
+    return [Finding(check="device_message", state="problem" if bad else "ok", text=". ".join(parts) or "It reports no error or fault of its own")]  # fmt: skip
 
 
 async def recent_writes(ctx: Context) -> list[Finding]:
@@ -180,12 +189,14 @@ async def recent_writes(ctx: Context) -> list[Finding]:
 def _write(when: dt.datetime, w: Answer, now: dt.datetime) -> str:
     """One write in words."""
     role = w["role"].replace("_", " ") + (f" ({w['axis']})" if w.get("axis") else "")
+    why = str(w.get("detail") or w.get("canopy_code") or "")[:120]
     text = f"{role} to {str(w['value'])[:60]} by {w['operator']} {ago(when, now)} ago"
     if w["outcome"] in ("denied", "refused"):
-        why = w.get("detail") or w.get("canopy_code")
         text += ", not accepted" + (f": {why}" if why else "")
     elif w["outcome"] == "attempted":
         text += ", with no answer recorded"
+    elif why:  # what a limit made of it
+        text += f" ({why})"
     return text
 
 
@@ -297,11 +308,10 @@ async def device_ioc(ctx: Context) -> list[Finding]:
 async def device_ioc_log(ctx: Context) -> list[Finding]:
     """The log of the device's IOC."""
     name = ctx.case.subject.name
-    logs = await ctx.reads.ioc_logs()
     registry = await ctx.reads.ioc_names(ctx.experiment)
-    if name not in registry:
+    if name not in registry:  # a LabVIEW device has no IOC
         return []
-    return _log(ctx, logs, None, registry[name] or slug(name))
+    return _log(ctx, await ctx.reads.ioc_logs(), None, registry[name] or slug(name))
 
 
 async def ioc_log(ctx: Context) -> list[Finding]:
@@ -320,68 +330,83 @@ def _kind(service: str, text: str) -> str:
     return re.sub(r"\d+", "0", text.lower().replace(service.replace("-", "_"), "~").replace(service, "~"))  # fmt: skip
 
 
-def _unusual(logs: dict[str, Answer], where: str, own: str, entry: Answer) -> list[Answer]:  # fmt: skip
-    """The error lines of ``entry`` that others' logs do not have, latest first: every healthy camera prints the same few at each start."""
-    others: Counter[str] = Counter()
-    for host, body in logs.items():
+def _repeats(x: Answer, seen: dt.datetime) -> bool:
+    """Whether the line was still being printed at ``seen``: in several of the minutes before, so not one burst."""
+    return len(x["minutes"]) >= REPEATS and seen - _when(x["minutes"][-REPEATS] + ":00") < LOG_NOW  # fmt: skip
+
+
+def _shared(ctx: Context, logs: dict[str, Answer], own: str) -> tuple[Counter[str], Counter[str]]:  # fmt: skip
+    """How many other IOCs' logs have each kind of line, and how many repeat it now."""
+    have: Counter[str] = Counter()
+    repeat: Counter[str] = Counter()
+    for body in logs.values():
         for service, e in body["services"].items():
-            if (host, service) != (where, own):
-                others.update({_kind(service, x["text"]) for x in e["errors"]})
-    rows = [x for x in entry["errors"] if others[_kind(own, x["text"])] < USUAL_IN]
-    return sorted(rows, key=lambda x: x["last"], reverse=True)
+            seen = dt.datetime.fromisoformat(e["seen"])
+            if service == own or ctx.now - seen > LOG_OLD:
+                continue
+            have.update({_kind(service, x["text"]) for x in e["errors"]})
+            repeat.update({_kind(service, x["text"]) for x in e["errors"] if _repeats(x, seen)})  # fmt: skip
+    return have, repeat
 
 
-def _quoted(rows: list[Answer], now: dt.datetime) -> str:
-    """The first few lines, each with how often it was printed and how lately."""
+def _quoted(rows: list[tuple[Answer, int]], now: dt.datetime) -> str:
+    """The first few lines: how often and how lately, and how many other IOCs' logs repeat the same."""
     said = []
-    for x in rows[:QUOTED]:
+    for x, others in rows[:QUOTED]:
         first, last = _when(x["first"]), _when(x["last"])
         over = f"{x['count']} times in {ago(first, last)}, " if x["count"] > 1 else ""
-        said.append(f'"{LINE_TIME.sub("", x["text"])}" ({over}last {ago(last, now)} ago)')  # fmt: skip
+        text = f'"{LINE_TIME.sub("", x["text"])}" ({over}last {ago(last, now)} ago'
+        said.append(text + (f"; {others} other IOCs repeat it too)" if others else ")"))
     more = len(rows) - QUOTED
     return "; ".join(said) + (f"; and {more} more kinds of line" if more > 0 else "")
 
 
-def _unready(entry: Answer, read: dt.datetime) -> bool:
-    """Whether the IOC has had time to start and has not said that it did."""
-    started, ready = _when(entry["started"]), entry["ready"]
-    # a log not read from its beginning may have said so before
-    silent = _when(ready) < started if ready else entry["whole"]
-    return silent and read - started > STARTING
-
-
-def _logged(check: str, state: str, text: str, read: dt.datetime, entry: Answer) -> Finding:  # fmt: skip
+def _logged(check: str, state: str, text: str, seen: dt.datetime, entry: Answer) -> Finding:  # fmt: skip
     """A finding that keeps the lines it is drawn from."""
     lines = [f"{x['last'][:19]} (x{x['count']}) {x['text']}" for x in entry["errors"]]
     lines += [f"{t[:19]} {said}" for t, said in entry["tail"]]
-    return Finding(check=check, state=state, text=text, as_of=read, lines=lines)
+    return Finding(check=check, state=state, text=text, as_of=seen, lines=lines)
 
 
 def _log(ctx: Context, logs: dict[str, Answer], where: Optional[str], own: str) -> list[Finding]:  # fmt: skip
-    """What one IOC's log says, and the log of the container before it when that was replaced lately."""
-    host = next((h for h, body in logs.items() if own in body["services"] and where in (None, h)), None)  # fmt: skip
-    if host is None:
+    """What one IOC's log says, and the log of the container before it when that was replaced lately.
+
+    A line that repeats now is told whoever else prints it: one serial server
+    down stops several IOCs. An older one is told only where few others have
+    it, since every healthy camera prints the same few errors at each start.
+    """
+    found = [e for h, b in logs.items() if where in (None, h) and (e := b["services"].get(own))]  # fmt: skip
+    if not found:
         raise Unread(f"no log of its IOC {own} was read")
-    read = dt.datetime.fromisoformat(logs[host]["read"])
-    if ctx.now - read > LOG_OLD:
-        raise Unread(f"the IOC's log was last read {ago(read, ctx.now)} ago")
-    entry = logs[host]["services"][own]
-    rows = [x for x in _unusual(logs, host, own, entry) if read - _when(x["last"]) < LOG_BACK]  # fmt: skip
-    now = [x for x in rows if x["count"] >= REPEATS and read - _when(x["last"]) < LOG_NOW]  # fmt: skip
-    unready = _unready(entry, read)
+    entry = max(
+        found, key=lambda e: e["seen"]
+    )  # moved: the host it left has it for a day
+    seen = dt.datetime.fromisoformat(entry["seen"])
+    if ctx.now - seen > LOG_OLD:
+        raise Unread(f"the IOC's log was last read {ago(seen, ctx.now)} ago")
+    have, repeat = _shared(ctx, logs, own)
+
+    def told(e: Answer) -> list[tuple[Answer, int]]:
+        rows = [(x, repeat[_kind(own, x["text"])]) for x in e["errors"] if have[_kind(own, x["text"])] < USUAL_IN]  # fmt: skip
+        return sorted(rows, key=lambda row: row[0]["last"], reverse=True)
+
+    now = [(x, repeat[_kind(own, x["text"])]) for x in reversed(entry["errors"]) if _repeats(x, seen)]  # fmt: skip
+    rows = [r for r in told(entry) if seen - _when(r[0]["last"]) < LOG_BACK]
+    began, ready = entry["began"], entry["ready"]
+    unready = bool(began) and (ready or "") < began and seen - _when(began) > STARTING
     parts = ["Its IOC has not finished starting"] if unready else []
     if now:
         parts.append(f"Its IOC's log keeps saying: {_quoted(now, ctx.now)}")
     elif rows:
         parts.append(f"Its IOC's log has said: {_quoted(rows, ctx.now)}")
     elif not unready:
-        parts.append("Its IOC's log has no error line of the last two days that the other IOCs' logs do not have too")  # fmt: skip
-    found = [_logged("ioc_log", "problem" if now or unready else "ok", ". ".join(parts), read, entry)]  # fmt: skip
+        parts.append("Its IOC's log repeats no error now, and has none of the last two days that the other IOCs' logs do not have too")  # fmt: skip
+    findings = [_logged("ioc_log", "problem" if now or unready else "ok", ". ".join(parts), seen, entry)]  # fmt: skip
     before, started = entry.get("previous"), _when(entry["started"])
-    if before and ctx.now - started < REPLACED and (rows := _unusual(logs, host, own, before)):  # fmt: skip
+    if before and ctx.now - started < REPLACED and (rows := told(before)):
         text = f"Its container was replaced {ago(started, ctx.now)} ago; the one before had said: {_quoted(rows, ctx.now)}"  # fmt: skip
-        found.append(_logged("ioc_log_before", "ok", text, read, before))
-    return found
+        findings.append(_logged("ioc_log_before", "ok", text, seen, before))
+    return findings
 
 
 def slug(device: str) -> str:

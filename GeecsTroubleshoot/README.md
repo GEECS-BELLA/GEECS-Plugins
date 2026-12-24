@@ -56,15 +56,19 @@ rights:
 ```
 {"read": "<ISO time with its zone>",
  "services": {"<IOC's service name>": {
-   "started": "<Docker's UTC time>", "whole": true, "ready": "<time or null>",
-   "errors": [{"text": "...", "count": 3, "first": "<time>", "last": "<time>"}],
+   "seen": "<ISO time with its zone>", "started": "<Docker's UTC time>",
+   "began": "<time or null>", "ready": "<time or null>",
+   "errors": [{"text": "...", "count": 3, "first": "<time>", "last": "<time>",
+               "minutes": ["2026-12-23T10:41", "2026-12-23T10:42"]}],
    "tail": [["<time>", "<line>"]],
    "previous": {the same, of the container this one replaced}}}}
 ```
 
-`whole`: the log was read from the container's beginning. `ready`: when it last
-said it finished starting. A finding quotes the error lines that fewer than
-three other IOCs print, since a healthy IOC prints some too.
+`seen`: when the container was last there. `began`, `ready`: when the IOC last
+said that it starts and that it finished; null for a program that is no IOC.
+`minutes`: the last three different minutes a line was printed in. A line
+that repeats now is a problem; an older one is quoted only when fewer than three
+other IOCs print it, since a healthy IOC prints some at every start.
 
 ## Addresses
 
