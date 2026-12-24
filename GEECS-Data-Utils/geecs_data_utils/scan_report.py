@@ -24,6 +24,10 @@ from typing import Optional
 import pandas as pd
 from pydantic import BaseModel, Field
 
+from geecs_data_utils.data.sfile import (
+    run_closed_evidence,
+    stream_table_parquet_path_for,
+)
 from geecs_data_utils.scan_info import (
     ScanInfoRecord,
     classify_end_info,
@@ -36,6 +40,9 @@ from geecs_data_utils.scan_log_loader import LogEntry, Severity, load_scan_log
 
 #: A hold for the shot gate shorter than this is no reason for a gap.
 HOLD_S = 0.2
+
+#: An ordinary gap this many times the usual one waited for a later trigger.
+LATE = 1.5
 
 #: Numbers standing alone, and object addresses: they differ between two
 #: lines about one thing. A digit inside a name stays, for ``UC_Amp2`` and
@@ -51,7 +58,10 @@ class LogGroup(BaseModel):
     count: int
     first: datetime
     last: datetime
-    message: str = Field(description="The first one, as written")
+    message: str = Field(
+        description="The first one, as written; a check's without the device"
+    )
+    files_of: list[str] = Field([], description="The devices whose files a check says this of")  # fmt: skip
     error: Optional[str] = Field(None, description="The last line of its traceback")
 
 
@@ -89,7 +99,7 @@ class ScanReport(BaseModel):
     reason: Optional[str] = None
     stopped: bool = Field(False, description="Stopped from a pause: the scanner records that as a success")  # fmt: skip
     planned_shots: Optional[int] = Field(None, description="Of a count alone: a sweep's ScanInfo keeps only its first variable's first step")  # fmt: skip
-    positions: Optional[int] = Field(None, description="A sweep's positions with a fire")  # fmt: skip
+    positions: Optional[int] = Field(None, description="The positions, or an optimizer's bins, with a fire")  # fmt: skip
     complete_shots: Optional[int] = None
     fires: Optional[int] = None
     pauses: int = 0
@@ -110,17 +120,22 @@ def group_log(entries: Iterable[LogEntry], level: Severity = Severity.WARNING) -
     for e in entries:
         if e.level.level_no < level.level_no:
             continue
-        said = _VARIES.sub("#", e.message)
-        if e.logger_name.endswith(" check"):  # one line for each camera's file
-            said = re.sub(r"^\S+: | in \S+\.h5", "", said)
+        said, device = _VARIES.sub("#", e.message), None
+        if e.logger_name.endswith(" check") and (m := re.match(r"(\S+): (.*)", e.message)):  # fmt: skip
+            # one line for each device's file: the same counts are one group, others are not
+            device, said = m.group(1), re.sub(r" in \S+\.h5", "", m.group(2))
         key = (e.level.value, e.logger_name, said)
         if (group := groups.get(key)) is not None:
+            group.files_of += [device] if device else []
             group.count += 1
             group.last = e.timestamp
             continue
         error = e.traceback.strip().splitlines()[-1].strip() if (e.traceback or "").strip() else None  # fmt: skip
-        groups[key] = LogGroup(level=e.level, logger_name=e.logger_name, count=1, first=e.timestamp, last=e.timestamp, message=e.message, error=error)  # fmt: skip
+        groups[key] = LogGroup(level=e.level, logger_name=e.logger_name, count=1, first=e.timestamp, last=e.timestamp, message=said if device else e.message, files_of=[device] if device else [], error=error)  # fmt: skip
     return list(groups.values())
+
+
+ORDINARY = "an ordinary shot"
 
 
 def _cause(before: pd.Series, row: pd.Series) -> str:
@@ -133,7 +148,21 @@ def _cause(before: pd.Series, row: pd.Series) -> str:
         return f"no record from {before['missing'] or 'a required device'}"
     if row.get("bin_number") != before.get("bin_number"):
         return "a step to the next position"
-    return "an ordinary shot"
+    return ORDINARY
+
+
+def _waits(rows: pd.DataFrame) -> list[Wait]:
+    """The time between fires by cause, the most first."""
+    gaps = [float(g) for g in rows["fire_stamp"].diff()[1:]]
+    causes = [_cause(rows.loc[k - 1], rows.loc[k]) for k in range(1, len(rows))]
+    usual = pd.Series([g for g, c in zip(gaps, causes, strict=True) if c == ORDINARY], dtype=float).median()  # fmt: skip
+    by_cause: dict[str, list[float]] = {}
+    for k, (gap, cause) in enumerate(zip(gaps, causes, strict=True)):
+        if cause == ORDINARY and gap > LATE * usual:
+            cause = f"a later trigger than usual, after {rows.loc[k].get('slowest_device') or 'some device'} was last"  # fmt: skip
+        by_cause.setdefault(cause, []).append(gap)
+    found = [Wait(cause=c, gaps=len(g), total_s=sum(g), median_s=pd.Series(g).median(), longest_s=max(g)) for c, g in by_cause.items()]  # fmt: skip
+    return sorted(found, key=lambda w: -w.total_s)
 
 
 def _slowest(rows: pd.DataFrame) -> list[Slowest]:
@@ -158,13 +187,7 @@ def _shots(report: ScanReport, table: pd.DataFrame) -> None:
         report.slowest = _slowest(rows)
     if "fire_stamp" not in rows:  # a fly run: the timer's ticks, not fires
         return
-    gaps: dict[str, list[float]] = {}
-    for k in range(1, len(rows)):
-        gap = float(rows["fire_stamp"][k] - rows["fire_stamp"][k - 1])
-        gaps.setdefault(_cause(rows.loc[k - 1], rows.loc[k]), []).append(gap)
-    for cause, g in gaps.items():
-        report.waits.append(Wait(cause=cause, gaps=len(g), total_s=sum(g), median_s=pd.Series(g).median(), longest_s=max(g)))  # fmt: skip
-    report.waits.sort(key=lambda w: -w.total_s)
+    report.waits = _waits(rows)
     if len(rows) > 1:
         report.median_gap_s = float(rows["fire_stamp"].diff().median())
     if len(rows) and report.started and report.ended:
@@ -213,8 +236,10 @@ def scan_report(folder: Path | str) -> ScanReport:
         info = ScanInfoRecord.from_ini(read_scan_info_file(ini))
         report.purpose, report.plan, report.parameter = info.purpose, info.plan, info.parameter  # fmt: skip
         report.trigger_profile = info.trigger_profile
-        report.planned_shots = info.planned_shots if info.noscan else None
-        closed = (folder / f"ScanData{folder.name}.txt").is_file()
+        report.planned_shots = (
+            info.planned_shots if info.noscan and info.plan != "optimize" else None
+        )
+        closed = run_closed_evidence(folder) is not None
         report.outcome = classify_end_info(info.end_info, closed=closed)
         report.reason = end_info_reason(info.end_info)
     else:
@@ -225,7 +250,7 @@ def scan_report(folder: Path | str) -> ScanReport:
     except OSError as exc:
         report.not_read.append(f"no scan.log ({type(exc).__name__})")
 
-    path = folder / f"ScanData{folder.name}-primary.parquet"
+    path = stream_table_parquet_path_for(folder, "primary")
     try:
         table = pd.read_parquet(path)
     except (OSError, ValueError) as exc:
@@ -240,7 +265,8 @@ def scan_report(folder: Path | str) -> ScanReport:
 
 def headline(r: ScanReport) -> str:
     """The scan in one line."""
-    words = ["stopped early" if r.stopped and r.outcome == "success" else r.outcome]
+    ended = "not finished, or its scanner died" if r.outcome == "incomplete" else r.outcome  # fmt: skip
+    words = ["stopped early" if r.stopped and r.outcome == "success" else ended]
     if r.complete_shots is not None:
         of = f" of {r.planned_shots}" if r.planned_shots else ""
         at = f" at {r.positions} positions" if r.positions else ""
@@ -254,6 +280,15 @@ def headline(r: ScanReport) -> str:
     if r.reason:
         words.append(r.reason)
     return f"{r.scan}  {', '.join(words)}"
+
+
+def _log_lines(groups: list[LogGroup]) -> list[str]:
+    """The log's part of the report."""
+    out = ["", "Warnings and errors in scan.log"] if groups else []
+    for g in groups:
+        out.append(f"  {g.first:%H:%M:%S} {g.level.value} x{g.count} {g.logger_name}: {g.message}")  # fmt: skip
+        out += [f"      {more}" for more in (", ".join(g.files_of), g.error) if more]
+    return out
 
 
 def render(r: ScanReport) -> str:
@@ -275,12 +310,7 @@ def render(r: ScanReport) -> str:
     if r.missing:
         out += ["", "Fires with no record from a required device"]
         out += [f"  {n:5d}  {name}" for name, n in r.missing.items()]
-    if r.log:
-        out += ["", "Warnings and errors in scan.log"]
-        for g in r.log:
-            out.append(f"  {g.first:%H:%M:%S} {g.level.value} x{g.count} {g.logger_name}: {g.message}")  # fmt: skip
-            if g.error:
-                out.append(f"      {g.error}")
+    out += _log_lines(r.log)
     if r.not_read:
         out += ["", *(f"Not read: {n}" for n in r.not_read)]
     return "\n".join(out)
@@ -296,13 +326,14 @@ def _folder(args: argparse.Namespace) -> Path:
     """The folder the arguments name: a scan's, or a day's ``scans``."""
     if args.path:
         return args.path
-    from geecs_data_utils.scan_paths import ScanPaths  # reads this machine's config
+    from geecs_data_utils.scan_paths import (
+        daily_scan_folder,
+    )  # reads this machine's config
 
-    if ScanPaths.paths_config is None:
-        raise FileNotFoundError("this machine's data folder is not set or not mounted (~/.config/geecs_python_api/config.ini)")  # fmt: skip
-    day = args.date or date.today()
-    tag = ScanPaths.get_scan_tag(day.year, day.month, day.day, args.scan or 0, experiment=args.experiment)  # fmt: skip
-    return ScanPaths.get_scan_folder_path(tag) if args.scan else ScanPaths.get_daily_scan_folder(tag=tag)  # fmt: skip
+    day = daily_scan_folder(args.experiment or "", day=args.date)
+    if day is None:
+        raise FileNotFoundError("the data folder is not set or not mounted, or no experiment is given (~/.config/geecs_python_api/config.ini)")  # fmt: skip
+    return day / scan_folder_name(args.scan) if args.scan else day
 
 
 def main(argv: Sequence[str] | None = None) -> int:

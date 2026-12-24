@@ -79,6 +79,21 @@ def test_the_time_between_fires_goes_to_what_it_waited_for(tmp_path):
     assert (r.fires, r.complete_shots, r.missing) == (7, 6, {"uc_b": 1})
 
 
+def test_a_camera_that_is_late_now_and_then_is_named(tmp_path):
+    """Scan 11 of 2026-12-08 lost 12 % of its time so, at a median of 1.01 s a shot."""
+    at, rows = 0.0, []
+    for n in range(1, 21):
+        late = n % 5 == 0
+        rows.append(_fire(n, at, **({"slowest_device": "UC_Late", "slowest_s": 1.7} if late else {})))  # fmt: skip
+        at += 2.0 if late else 1.0
+    r = scan_report(_scan(tmp_path, rows=rows, shots=20))
+    assert r.median_gap_s == pytest.approx(1.0)
+    assert {w.cause: (w.gaps, round(w.total_s)) for w in r.waits} == {
+        "an ordinary shot": (16, 16),
+        "a later trigger than usual, after UC_Late was last": (3, 6),
+    }
+
+
 def test_a_scan_stopped_from_a_pause_is_not_called_a_success(tmp_path):
     """The scanner records it as one."""
     state = "Change state on <RunEngine object at 0x7ad4b8ca0a50> from 'a' -> "
@@ -104,6 +119,15 @@ def test_a_sweep_gives_its_positions_and_no_planned_total(tmp_path):
     r = scan_report(folder)
     assert (r.planned_shots, r.positions) == (None, 2)
     assert headline(r) == "Scan008  success, 2 shots at 2 positions, 1.00 s a shot"
+
+
+def test_an_optimize_run_has_no_planned_total(tmp_path):
+    """Its ScanInfo looks like a count's, with the shots of one iteration."""
+    folder = _scan(tmp_path, rows=[_fire(n, n, bin_number=n) for n in (1, 2, 3)], shots=1)  # fmt: skip
+    ini = folder / "ScanInfoScan008.ini"
+    ini.write_text(ini.read_text().replace('"count"', '"optimize"'))
+    r = scan_report(folder)
+    assert (r.planned_shots, r.positions) == (None, 3)
 
 
 def test_two_devices_are_never_one_line(tmp_path):
@@ -137,13 +161,18 @@ def test_a_failed_scan_gives_its_reason_and_the_error_behind_it(tmp_path):
 
 
 def test_the_same_check_of_many_cameras_is_one_line(tmp_path):
-    """A stopped run warns once for each of its cameras' files."""
+    """And the one whose counts differ is a line of its own."""
     folder = _scan(tmp_path)
     with (folder / "scan.log").open("a", encoding="utf-8") as log:
         for name in ("uc_a", "uc_b", "uc_c"):
             log.write(f"2026-12-08 15:36:08 WARNING stack check: {name}: 37 of 38 frame(s) in {name.upper()}.h5 assigned\n")  # fmt: skip
+        log.write("2026-12-08 15:36:09 WARNING stack check: uc_odd: 3 of 38 frame(s) in UC_ODD.h5 assigned\n")  # fmt: skip
     r = scan_report(folder)
-    assert [(g.count, g.message[:4]) for g in r.log] == [(3, "uc_a")]
+    assert [(g.message, g.files_of) for g in r.log] == [
+        ("37 of 38 frame(s) assigned", ["uc_a", "uc_b", "uc_c"]),
+        ("3 of 38 frame(s) assigned", ["uc_odd"]),
+    ]
+    assert "uc_odd" in render(r)
     assert r.ended == T0 + timedelta(seconds=60)
 
 
@@ -178,3 +207,26 @@ def test_the_command_prints_a_scan_a_day_or_json(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["complete_shots"] == 2
     assert main([str(tmp_path / "gone")]) == 1
     assert "no folder" in capsys.readouterr().err
+
+
+def test_a_date_and_a_number_name_the_folder(tmp_path, monkeypatch, capsys):
+    """And where the data or the experiment is not known, it says so."""
+    from geecs_data_utils import scan_paths
+
+    day = tmp_path / "Y2026" / "12-Dec" / "26_1208" / "scans"
+    day.mkdir(parents=True)
+    _scan(day)
+    asked = {}
+
+    def folder(experiment, day=None):
+        asked.update(experiment=experiment, day=str(day))
+        return scan_paths_day
+
+    scan_paths_day = day
+    monkeypatch.setattr(scan_paths, "daily_scan_folder", folder)
+    assert main(["--date", "2026-12-08", "--scan", "8", "--experiment", "E"]) == 0
+    assert capsys.readouterr().out.startswith("Scan008  success")
+    assert asked == {"experiment": "E", "day": "2026-12-08"}
+    scan_paths_day = None
+    assert main(["--scan", "8"]) == 1
+    assert "no experiment is given" in capsys.readouterr().err
