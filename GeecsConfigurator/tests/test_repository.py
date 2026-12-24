@@ -31,6 +31,11 @@ def _reject_pushes(origin: Path) -> None:
     hook.chmod(0o755)
 
 
+def _not_asked(old: str, new: str) -> None:
+    """An ``on_moved`` for a commit whose file nobody else changed."""
+    raise AssertionError("the file did not move")
+
+
 def test_the_live_checkout_is_a_detached_copy_of_main(repo: ConfigsRepository, origin: Path) -> None:  # fmt: skip
     assert repo.live_head() == git("rev-parse", "main", cwd=origin)
     with pytest.raises(GitError):  # detached: on no branch, ever
@@ -43,12 +48,12 @@ def test_the_live_checkout_is_a_detached_copy_of_main(repo: ConfigsRepository, o
 
 def test_a_commit_is_authored_by_the_operator_and_reaches_live_only_when_pushed(repo: ConfigsRepository, origin: Path) -> None:  # fmt: skip
     base = repo.live_head()
-    sha = repo.commit_file(DOC, b"name: low_power\nsteps: []\n", author=ADA, message="m", base=base)  # fmt: skip
+    sha = repo.commit_file(DOC, b"name: low_power\nsteps: []\n", author=ADA, message="m", base=base, on_moved=_not_asked)  # fmt: skip
     assert sha and git("rev-parse", "main", cwd=origin) == sha == repo.live_head()
     who = git("log", "-1", "--format=%an|%ae|%cn", sha, cwd=origin)
     assert who == "Ada via configurator|configurator@test.invalid|GEECS configurator"
     assert (repo.live / DOC).read_text() == "name: low_power\nsteps: []\n"
-    assert repo.commit_file(DOC, b"name: low_power\nsteps: []\n", author=ADA, message="m", base=sha) is None  # fmt: skip
+    assert repo.commit_file(DOC, b"name: low_power\nsteps: []\n", author=ADA, message="m", base=sha, on_moved=_not_asked) is None  # fmt: skip
     _clean(repo)
 
 
@@ -56,7 +61,9 @@ def test_a_failed_push_reaches_nothing_and_leaves_no_worktree(repo: ConfigsRepos
     base, before = repo.live_head(), (repo.live / DOC).read_bytes()
     _reject_pushes(origin)
     with pytest.raises(PushFailed, match="refused by the test"):
-        repo.commit_file(DOC, b"x: 1\n", author=ADA, message="m", base=base)
+        repo.commit_file(
+            DOC, b"x: 1\n", author=ADA, message="m", base=base, on_moved=_not_asked
+        )
     assert repo.live_head() == base == git("rev-parse", "main", cwd=origin)
     assert (repo.live / DOC).read_bytes() == before
     _clean(repo)
@@ -66,7 +73,9 @@ def test_an_unreachable_origin_fails_the_push(repo: ConfigsRepository, tmp_path:
     base = repo.live_head()
     repo.git("remote", "set-url", "origin", str(tmp_path / "gone.git"))
     with pytest.raises(PushFailed):
-        repo.commit_file(DOC, b"x: 1\n", author=ADA, message="m", base=base)
+        repo.commit_file(
+            DOC, b"x: 1\n", author=ADA, message="m", base=base, on_moved=_not_asked
+        )
     assert repo.live_head() == base
     _clean(repo)
 
@@ -87,7 +96,9 @@ def _race(repo: ConfigsRepository, monkeypatch: pytest.MonkeyPatch, other: Path,
 def test_a_concurrent_push_to_another_file_is_retried_on_the_new_main(repo: ConfigsRepository, origin: Path, other: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
     base = repo.live_head()
     raced = _race(repo, monkeypatch, other, OTHER_DOC)
-    sha = repo.commit_file(DOC, b"mine: 1\n", author=ADA, message="m", base=base)
+    sha = repo.commit_file(
+        DOC, b"mine: 1\n", author=ADA, message="m", base=base, on_moved=_not_asked
+    )
     assert (
         git("rev-parse", f"{sha}^", cwd=origin) == raced[0]
     )  # made again on top, not merged
@@ -112,19 +123,13 @@ def test_a_concurrent_push_to_the_same_file_is_base_moved(repo: ConfigsRepositor
     _clean(repo)
 
 
-def test_without_a_guard_the_new_bytes_win_a_race_on_the_same_file(repo: ConfigsRepository, origin: Path, other: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    base = repo.live_head()
-    _race(repo, monkeypatch, other, DOC)
-    sha = repo.commit_file(DOC, b"measured: 1\n", author=ADA, message="m", base=base)
-    assert git("show", f"{sha}:{DOC}", cwd=origin) == "measured: 1"
-    _clean(repo)
-
-
 def test_retries_are_bounded(repo: ConfigsRepository, origin: Path, other: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
     base = repo.live_head()
     raced = _race(repo, monkeypatch, other, OTHER_DOC, times=10)
     with pytest.raises(PushFailed, match="kept moving"):
-        repo.commit_file(DOC, b"mine: 1\n", author=ADA, message="m", base=base)
+        repo.commit_file(
+            DOC, b"mine: 1\n", author=ADA, message="m", base=base, on_moved=_not_asked
+        )
     assert git("rev-parse", "main", cwd=origin) == raced[-1]
     assert git("log", "--format=%an", "-5", "main", cwd=origin).count("Ada") == 0
     _clean(repo)

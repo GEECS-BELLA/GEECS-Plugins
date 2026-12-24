@@ -213,7 +213,7 @@ def test_the_repository_refuses_a_commit_it_may_not_write(origin: Path, tmp_path
     repo.ensure()
     head = repo.remote_head()
     with pytest.raises(NotWritable, match="not this service's"):
-        repo.commit_file(f"{THEIRS}/x.yaml", b"name: x\n", author=me, message="m", base=head)  # fmt: skip
+        repo.commit_file(f"{THEIRS}/x.yaml", b"name: x\n", author=me, message="m", base=head, on_moved=lambda *_: None)  # fmt: skip
     with pytest.raises(NotWritable, match="not this service's"):
         repo.push_branch(f"{THEIRS}/x.yaml", b"name: x\n", author=me, message="m", base=head, branch="b")  # fmt: skip
     assert repo.remote_head() == head and list(repo.staging_dir.iterdir()) == []
@@ -230,7 +230,7 @@ def test_the_repository_never_writes_through_a_link(origin: Path, other: Path, t
     repo.ensure()
     head = repo.remote_head()
     with pytest.raises(NotWritable, match="symbolic link"):
-        repo.commit_file(f"{EXP}/Bench/alias/low_power.yaml", b"name: x\n", author=me, message="m", base=head)  # fmt: skip
+        repo.commit_file(f"{EXP}/Bench/alias/low_power.yaml", b"name: x\n", author=me, message="m", base=head, on_moved=lambda *_: None)  # fmt: skip
     assert repo.remote_head() == head
 
 

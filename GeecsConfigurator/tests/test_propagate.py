@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -179,6 +180,25 @@ def test_the_rows_states_come_from_the_seam(committing: TestClient, origin: Path
     assert (row["source"], row["state"]) == ("saved", "pending") and "environment reopen" in row["detail"]  # fmt: skip
     page = committing.get("/log").text
     assert 'data-state="degraded">pending</span>' in page and "Ada via configurator" in page  # fmt: skip
+
+
+def test_each_timer_pass_keeps_its_own_period(committing: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """Fetch every 60 s beside applies every 45 s: neither waits for the other's tick."""
+    cp = committing.app.state.commit
+    now, ran = [0.0], []
+
+    class Stop:
+        def wait(self, seconds: float) -> bool:
+            now[0] += seconds
+            return now[0] > 200
+
+    monkeypatch.setattr(cp, "settings", dataclasses.replace(cp.settings, fetch_seconds=60.0, apply_seconds=45.0))  # fmt: skip
+    monkeypatch.setattr("geecs_configurator.service.time.monotonic", lambda: now[0])
+    monkeypatch.setattr(cp, "fetch", lambda: ran.append(("fetch", now[0])))
+    monkeypatch.setattr(cp, "_settle_in_background", lambda: ran.append(("apply", now[0])))  # fmt: skip
+    cp.run(Stop())
+    assert [t for what, t in ran if what == "fetch"] == [60, 120, 180]
+    assert [t for what, t in ran if what == "apply"] == [45, 90, 135, 180]
 
 
 def test_a_row_of_the_retired_inbox_still_reads(committing: TestClient) -> None:

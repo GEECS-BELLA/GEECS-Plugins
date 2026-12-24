@@ -208,7 +208,7 @@ def fire_gated(shot_control: Any, gate: ShotGate | None):
     """Plan: the SINGLESHOT put, if the gate still permits it; whether it fired.
 
     The last permission check sits here, with no await between it and the
-    put, so a verdict that lapsed while the caller announced or armed stops
+    put, so a verdict that lapsed while the caller announced the shot stops
     the fire: nothing is put and ``False`` is returned, and the caller holds
     again.  The fire is marked before the put, not after it: the put returns
     only once the box acknowledges, and a verdict taken during that wait

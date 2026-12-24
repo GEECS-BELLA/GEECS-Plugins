@@ -31,3 +31,17 @@ def test_a_failed_write_keeps_the_old_file_and_leaves_no_temporary(
         replace_text(path, "\ud800")  # a lone surrogate: UTF-8 refuses it
     assert path.read_text() == "before"
     assert [p.name for p in tmp_path.iterdir()] == ["scan.ini"]
+
+
+def test_a_share_that_refuses_chmod_still_gets_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CIFS mounts without unix extensions reject ``chmod``: the mode is lost, never the file."""
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr("geecs_bluesky._fs.os.chmod", refuse)
+    replace_text(tmp_path / "scan.ini", "kept")
+    assert (tmp_path / "scan.ini").read_text() == "kept"
+    assert [p.name for p in tmp_path.iterdir()] == ["scan.ini"]

@@ -618,7 +618,7 @@ def _descriptor_drain_offsets(node: Any) -> dict[str, float]:
     2026-09-12: ``{object: {"data": {"<object>-drain_offset": …}}}``); a
     writer that nests the whole descriptor list under ``descriptors``
     instead is read as well.  Missing either way means ``0.0``, which is
-    what every offset reads until the sync calibration sets them.
+    what a LabVIEW device's offset reads.
     """
     metadata = node.metadata
     blocks = [metadata.get("configuration") or {}]

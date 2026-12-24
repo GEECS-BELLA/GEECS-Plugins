@@ -318,7 +318,7 @@ class CommitPath:
         the live checkout, so the reopen or onboard that follows reads them.
         The repository's lock is held through the pass, so no fast-forward
         rewrites a file while the worker or the archiver reads it (a save or
-        a publish waits for it; a read serves the last accepted main after
+        a proposal waits for it; a read serves the last accepted main after
         its bounded wait). A row whose answer changed gets a newer line.
         """
         # owned rows only: the log holds no other (a row left from before the box owned less is never applied here)
@@ -365,15 +365,16 @@ class CommitPath:
             self.settings.fetch_seconds,
             self.settings.apply_seconds,
         )
-        tick = min(t for t in (fetch_every, apply_every) if t > 0)
-        last_fetch = last_apply = time.monotonic()
-        while not stop.wait(tick):
+        start = time.monotonic()
+        next_fetch = start + fetch_every if fetch_every > 0 else float("inf")
+        next_apply = start + apply_every if apply_every > 0 else float("inf")
+        while not stop.wait(max(0.0, min(next_fetch, next_apply) - time.monotonic())):
             try:
-                if fetch_every > 0 and time.monotonic() - last_fetch >= fetch_every:
-                    last_fetch = time.monotonic()
+                if time.monotonic() >= next_fetch:
+                    next_fetch = time.monotonic() + fetch_every
                     self.fetch()
-                if apply_every > 0 and time.monotonic() - last_apply >= apply_every:
-                    last_apply = time.monotonic()
+                if time.monotonic() >= next_apply:
+                    next_apply = time.monotonic() + apply_every
                     self._settle_in_background()
             except (
                 Exception

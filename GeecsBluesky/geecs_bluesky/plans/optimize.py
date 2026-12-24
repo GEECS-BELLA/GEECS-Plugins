@@ -36,7 +36,6 @@ from geecs_bluesky.optimization.events import (
 )
 from geecs_bluesky.callbacks._base import _StreamCallback
 from geecs_data_utils.shot_table import fresh_rows, shot_table
-from geecs_schemas import TriggerState
 
 from .on_demand import OnDemand, _Progress, start_keys
 from .streams import DeviceStreams, is_per_shot
@@ -821,7 +820,7 @@ def optimize_plan(  # noqa: C901, PLR0915
                         [d for d in detectors if is_per_shot(d)], run_devices
                     ),
                 )
-            yield from name_failed_status(run_bracket(staged, sc, TriggerState.ARMED))
+            yield from name_failed_status(run_bracket(staged, sc))
 
         # Subscribe outside open_run to see the claim preprocessor's augmented start document.
         yield from bpp.subs_wrapper(

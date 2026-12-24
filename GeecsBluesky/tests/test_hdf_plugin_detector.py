@@ -198,6 +198,20 @@ def test_scalars_view_reads_empty_after_a_missed_shot(
     assert math.isnan(reading["uc_testcam-meancounts"]["value"])
 
 
+def test_scalars_view_leaves_fly_mode_before_it_waits(
+    RE: RunEngine, tmp_path: Path
+) -> None:
+    """A device stream leaves ``fly`` set; the view's trigger still waits for the stamp."""
+    cam = _camera(RE, tmp_path, shot_timeout=0.2)
+
+    async def after_a_stream():
+        cam._acquire.fly = True
+        with pytest.raises(GeecsTriggerTimeoutError):
+            await cam.scalars.trigger()
+
+    _run(RE, lambda: after_a_stream())
+
+
 def test_mask_missed_shot_blanks_by_type() -> None:
     """Every kind of stale value is blanked: floats, ints, bools, numpy scalars, arrays."""
     import numpy as np

@@ -21,7 +21,6 @@ import bluesky.plans as bp
 import bluesky.preprocessors as bpp
 from bluesky.protocols import Readable, Triggerable
 from bluesky.utils import Msg
-from geecs_schemas.trigger_profile import TriggerState
 
 from geecs_bluesky.devices.background import BackgroundSnapshot
 from geecs_bluesky.devices.ca._view import owner_of
@@ -1027,11 +1026,7 @@ def strict_plan(  # noqa: C901, PLR0915
             # A failure outside the stock plan's run_wrapper (the bracket's own
             # move) is named here; one inside it is named by the hook, before
             # run_wrapper writes the stop document.
-            return (
-                yield from name_failed_status(
-                    run_bracket(body, shot_control, TriggerState.ARMED)
-                )
-            )
+            return (yield from name_failed_status(run_bracket(body, shot_control)))
 
         return (yield from gated(gate, armed()))
 

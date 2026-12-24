@@ -191,7 +191,9 @@ qserver/                    # the worker: launcher, startup profile, permissions
 - **`GeecsDetector`** (`devices/detector.py`) — one GEECS acquirer as a
   `StandardDetector` composed of the ophyd-async 0.19 logics:
   `GeecsTriggerLogic` (external edges only; the drain offset, `0.0` for a
-  LabVIEW device, is its config signal and `get_deadtime`),
+  LabVIEW device, is its config signal and `get_deadtime`; no registered
+  plan triggers a detector: the slot reads its counters (frames written, or
+  the stamp monitor), and `trigger()` is the stock protocol's one-shot path),
   `GeecsAcquireLogic` (a shot is `acq_timestamp` advancing; `wait_for_idle` is
   the shot wait; the baseline is taken **synchronously in `trigger()`** so the
   plan's very next message, the fire, can never land in a blind window —

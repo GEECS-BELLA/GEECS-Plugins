@@ -263,13 +263,13 @@ def name_failed_status(plan: Any):
         raise
 
 
-def run_bracket(plan: Any, shot_control: Any, opening: TriggerState) -> Any:
-    """Bracket a run *opening* → … → STANDBY through *shot_control*.
+def run_bracket(plan: Any, shot_control: Any) -> Any:
+    """Bracket a strict run ARMED → … → STANDBY through *shot_control*.
 
-    A strict run opens ARMED (the single-shot source) and closes in the
-    machine's idle state, whatever the plan did.
+    It opens on the single-shot source and closes in the machine's idle
+    state, whatever the plan did.
     """
-    yield from bps.mv(shot_control, opening.value)
+    yield from bps.mv(shot_control, TriggerState.ARMED.value)
 
     def standby():
         yield from bps.mv(shot_control, TriggerState.STANDBY.value)
