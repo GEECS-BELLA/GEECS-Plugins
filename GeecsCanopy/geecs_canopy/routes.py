@@ -169,8 +169,10 @@ def build_app(module: Module, *, read_access: Callable[..., Any], squirrel_trans
     _preset_routes(app, Presets(module, actions, squirrel), read, read_access)
 
     @app.get("/v1/journal", dependencies=read)
-    async def journal(entries: int = Query(50, ge=1, le=1000)) -> Any:
-        rows = await asyncio.to_thread(module.journal.last, entries)  # off the loop
+    async def journal(entries: int = Query(50, ge=1, le=1000), device: str | None = None) -> Any:  # fmt: skip
+        rows = await asyncio.to_thread(
+            module.journal.last, entries, device
+        )  # off the loop
         return [row.model_dump(mode="json") for row in rows]
 
     return app

@@ -43,11 +43,14 @@ class Journal:
             raise JournalUnavailable(str(exc)) from exc
         return entry.model_copy(update={"id": cursor.lastrowid})
 
-    def last(self, entries: int) -> list[JournalEntry]:
-        """The newest ``entries`` rows, oldest first."""
+    def last(self, entries: int, device: str | None = None) -> list[JournalEntry]:
+        """The newest ``entries`` rows, of one device if given, oldest first."""
         with self._lock:
             rows = self._db.execute(
-                "SELECT id, entry FROM journal ORDER BY id DESC LIMIT ?", (entries,)
+                "SELECT id, entry FROM journal"
+                " WHERE ?1 IS NULL OR json_extract(entry, '$.device') = ?1"
+                " ORDER BY id DESC LIMIT ?2",
+                (device, entries),
             ).fetchall()
         return [
             JournalEntry.model_validate_json(text).model_copy(update={"id": row_id})

@@ -49,6 +49,14 @@ async def put(room, device: str, **body):
     return r.status_code, r.json()
 
 
+async def test_a_devices_writes_are_its_own_alone(room) -> None:
+    await put(room, "ps1", role="reset", value=1)
+    found = (await room.client.get("/api/devices/ps1/writes")).json()["writes"]
+    assert {(w["device"], w["role"], w["operator"]) for w in found} == {("ps1", "reset", "ann")}  # fmt: skip
+    assert {"time", "value", "axis", "outcome", "attempt", "id", "detail", "canopy_code"} <= set(found[0])  # fmt: skip
+    assert (await room.client.get("/api/devices/nobody/writes")).json() == {"writes": []}  # fmt: skip
+
+
 async def test_a_device_carries_what_the_screen_reads(room) -> None:
     first = await room.client.get("/api/devices/ps1")
     assert first.status_code == 200 and {"state", "heartbeat"} <= set(first.json())  # fmt: skip

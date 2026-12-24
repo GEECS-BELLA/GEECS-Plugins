@@ -339,6 +339,13 @@ async def test_the_put_path_is_a_function_and_every_attempt_is_journaled(
     assert (len(rows), entry.id, entry.value, entry.outcome) == (1, 3, 2, "refused")
 
 
+async def test_the_journal_of_one_device_reaches_past_the_others_rows(env):
+    for device in ("ps1", "ps2", "ps2", "ps2"):
+        env.module.journal.record(JournalEntry(time="2026-12-23T10:00:00Z", operator="ann", device=device, role="reset", value=1, outcome="denied"))  # fmt: skip
+    rows = (await env.client.get("/v1/journal?entries=2&device=ps1")).json()
+    assert [r["device"] for r in rows] == ["ps1"]
+
+
 async def test_no_put_reaches_hare_without_its_attempt_row(env):
     env.module.journal._db.execute("PRAGMA query_only=ON")
     response = await put(env, "ps1", role="reset", value=1)

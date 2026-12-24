@@ -12,9 +12,13 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import logging
+import re
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Optional
+
+from geecs_schemas import load_families
 
 from geecs_troubleshoot.models import Case, Finding
 from geecs_troubleshoot.reads import Answer, Device, NotHere, Reads, Unread
@@ -36,6 +40,28 @@ QUIET_S = 60
 UP = ("running", "bench", "unlisted")
 #: The device module's words for a device or a value that has a fault.
 FAULTS = ("error", "stale", "not answering", "unreachable")
+#: Its words for a value that is not being read now.
+LOST = ("not answering", "unreachable", "stale", "unknown")
+#: An error text that says there is none.
+NO_ERROR = re.compile(r"(0\W*)?(no error|none|ok|status ok)\W*", re.IGNORECASE)
+#: How far back a write from the pages is told.
+WRITES_BACK = dt.timedelta(hours=24)
+#: IOC logs older than this say nothing of now (they are read every few minutes).
+LOG_OLD = dt.timedelta(minutes=20)
+#: A line this recent when the log was read, and printed this often, is still being printed.
+LOG_NOW, REPEATS = dt.timedelta(minutes=10), 3
+#: An older line is kept with the case and not told.
+LOG_BACK = dt.timedelta(days=2)
+#: The time a program put before its own line.
+LINE_TIME = re.compile(r"^\d{4}[-/]\d\d[-/]\d\d[ T][\d:.,]+Z?\s+")
+#: A line this many other IOCs' logs have too is a usual one.
+USUAL_IN = 3
+#: Kinds of line quoted in one finding.
+QUOTED = 3
+#: How long an IOC may take to start.
+STARTING = dt.timedelta(minutes=2)
+#: How long after a container was replaced the log of the one before is told.
+REPLACED = dt.timedelta(days=1)
 #: The path segment that stands for a host in a shared service's name.
 SHARED = "services"
 
@@ -102,6 +128,65 @@ async def device_state(ctx: Context) -> list[Finding]:
     text = f"Its state is {word}" + (f". {causes}" if causes else "")
     found = [Finding(check="device_state", state=state, text=text)]
     return _behind({word, *by_word}, body.get("heartbeat")) + found
+
+
+def _said(role: Answer) -> Optional[str]:
+    """What an error text or a fault bit says; empty: nothing is wrong; ``None``: it is not read now."""
+    value, label = role.get("value"), role.get("label") or role["role"]
+    if role.get("axis"):
+        label = f"{label} ({role['axis']})"
+    if value is None or role.get("severity") == "INVALID" or role.get("verdict") in LOST:  # fmt: skip
+        return None
+    if isinstance(value, str):
+        words = value.strip()
+        return f"{label}: {words}" if words and not NO_ERROR.fullmatch(words) else ""
+    return f"{label} is on" if value else ""
+
+
+async def device_message(ctx: Context) -> list[Finding]:
+    """The device's own words: its error texts and the fault bits that are on, where its family serves any."""
+    body = await ctx.reads.device(ctx.experiment, ctx.case.subject.name)
+    if (family := load_families().get(body.get("family") or "")) is None:
+        return []
+    # the family says which bit is a fault: a motor in alarm marks "done moving" too
+    faults = {r.name for r in family.roles if r.fault}
+    texts = {r.name for r in family.roles if r.text and "error" in r.name}
+    said = [_said(r) for r in body.get("roles") or [] if r["role"] in faults | texts]
+    if not said:
+        return []
+    if found := [s for s in said if s]:
+        return [Finding(check="device_message", state="problem", text="It reports " + "; ".join(found))]  # fmt: skip
+    if None in said:
+        raise Unread("some of its own error and fault values cannot be read now")
+    return [Finding(check="device_message", state="ok", text="It reports no error or fault of its own")]  # fmt: skip
+
+
+async def recent_writes(ctx: Context) -> list[Finding]:
+    """What was set on the device from the web pages lately, by whom, and what was refused."""
+    since = ctx.now - WRITES_BACK
+    rows = [(dt.datetime.fromisoformat(w["time"]), w) for w in await ctx.reads.writes(ctx.experiment, ctx.case.subject.name)]  # fmt: skip
+    # a write sent leaves two rows: the attempt, and its outcome, which names it
+    ended = {w["attempt"] for _, w in rows if w.get("attempt")}
+    lately = [(t, w) for t, w in rows if t >= since and w.get("id") not in ended]
+    hours = int(WRITES_BACK.total_seconds() // 3600)
+    others = "Scans, LabVIEW and other programs are not in this record"
+    if not lately:
+        return [Finding(check="recent_writes", state="ok", text=f"Nothing was set on it from the web pages in the last {hours} hours. {others}")]  # fmt: skip
+    told = [_write(t, w, ctx.now) for t, w in reversed(lately[-NAMED:])]
+    more = f"; and {len(lately) - NAMED} earlier" if len(lately) > NAMED else ""
+    return [Finding(check="recent_writes", state="ok", text=f"Set from the web pages in the last {hours} hours, newest first: {'; '.join(told)}{more}. {others}")]  # fmt: skip
+
+
+def _write(when: dt.datetime, w: Answer, now: dt.datetime) -> str:
+    """One write in words."""
+    role = w["role"].replace("_", " ") + (f" ({w['axis']})" if w.get("axis") else "")
+    text = f"{role} to {str(w['value'])[:60]} by {w['operator']} {ago(when, now)} ago"
+    if w["outcome"] in ("denied", "refused"):
+        why = w.get("detail") or w.get("canopy_code")
+        text += ", not accepted" + (f": {why}" if why else "")
+    elif w["outcome"] == "attempted":
+        text += ", with no answer recorded"
+    return text
 
 
 def _behind(words: set[str], beat: Optional[str]) -> list[Finding]:
@@ -207,6 +292,96 @@ async def device_ioc(ctx: Context) -> list[Finding]:
     if not registry[name]:
         raise Unread("the device registry does not name its IOC")
     return [Finding(check="container", state="problem", text=f"No host runs its IOC {ioc}", as_of=checked)]  # fmt: skip
+
+
+async def device_ioc_log(ctx: Context) -> list[Finding]:
+    """The log of the device's IOC."""
+    name = ctx.case.subject.name
+    logs = await ctx.reads.ioc_logs()
+    registry = await ctx.reads.ioc_names(ctx.experiment)
+    if name not in registry:
+        return []
+    return _log(ctx, logs, None, registry[name] or slug(name))
+
+
+async def ioc_log(ctx: Context) -> list[Finding]:
+    """The log of the IOC picked."""
+    where, _, own = ctx.case.subject.name.partition("/")
+    return [] if where == SHARED else _log(ctx, await ctx.reads.ioc_logs(), where, own)
+
+
+def _when(stamp: str) -> dt.datetime:
+    """Docker's time (nanoseconds, UTC)."""
+    return dt.datetime.fromisoformat(stamp[:19]).replace(tzinfo=dt.timezone.utc)
+
+
+def _kind(service: str, text: str) -> str:
+    """A log line without its numbers and its IOC's name, to compare two IOCs' logs."""
+    return re.sub(r"\d+", "0", text.lower().replace(service.replace("-", "_"), "~").replace(service, "~"))  # fmt: skip
+
+
+def _unusual(logs: dict[str, Answer], where: str, own: str, entry: Answer) -> list[Answer]:  # fmt: skip
+    """The error lines of ``entry`` that others' logs do not have, latest first: every healthy camera prints the same few at each start."""
+    others: Counter[str] = Counter()
+    for host, body in logs.items():
+        for service, e in body["services"].items():
+            if (host, service) != (where, own):
+                others.update({_kind(service, x["text"]) for x in e["errors"]})
+    rows = [x for x in entry["errors"] if others[_kind(own, x["text"])] < USUAL_IN]
+    return sorted(rows, key=lambda x: x["last"], reverse=True)
+
+
+def _quoted(rows: list[Answer], now: dt.datetime) -> str:
+    """The first few lines, each with how often it was printed and how lately."""
+    said = []
+    for x in rows[:QUOTED]:
+        first, last = _when(x["first"]), _when(x["last"])
+        over = f"{x['count']} times in {ago(first, last)}, " if x["count"] > 1 else ""
+        said.append(f'"{LINE_TIME.sub("", x["text"])}" ({over}last {ago(last, now)} ago)')  # fmt: skip
+    more = len(rows) - QUOTED
+    return "; ".join(said) + (f"; and {more} more kinds of line" if more > 0 else "")
+
+
+def _unready(entry: Answer, read: dt.datetime) -> bool:
+    """Whether the IOC has had time to start and has not said that it did."""
+    started, ready = _when(entry["started"]), entry["ready"]
+    # a log not read from its beginning may have said so before
+    silent = _when(ready) < started if ready else entry["whole"]
+    return silent and read - started > STARTING
+
+
+def _logged(check: str, state: str, text: str, read: dt.datetime, entry: Answer) -> Finding:  # fmt: skip
+    """A finding that keeps the lines it is drawn from."""
+    lines = [f"{x['last'][:19]} (x{x['count']}) {x['text']}" for x in entry["errors"]]
+    lines += [f"{t[:19]} {said}" for t, said in entry["tail"]]
+    return Finding(check=check, state=state, text=text, as_of=read, lines=lines)
+
+
+def _log(ctx: Context, logs: dict[str, Answer], where: Optional[str], own: str) -> list[Finding]:  # fmt: skip
+    """What one IOC's log says, and the log of the container before it when that was replaced lately."""
+    host = next((h for h, body in logs.items() if own in body["services"] and where in (None, h)), None)  # fmt: skip
+    if host is None:
+        raise Unread(f"no log of its IOC {own} was read")
+    read = dt.datetime.fromisoformat(logs[host]["read"])
+    if ctx.now - read > LOG_OLD:
+        raise Unread(f"the IOC's log was last read {ago(read, ctx.now)} ago")
+    entry = logs[host]["services"][own]
+    rows = [x for x in _unusual(logs, host, own, entry) if read - _when(x["last"]) < LOG_BACK]  # fmt: skip
+    now = [x for x in rows if x["count"] >= REPEATS and read - _when(x["last"]) < LOG_NOW]  # fmt: skip
+    unready = _unready(entry, read)
+    parts = ["Its IOC has not finished starting"] if unready else []
+    if now:
+        parts.append(f"Its IOC's log keeps saying: {_quoted(now, ctx.now)}")
+    elif rows:
+        parts.append(f"Its IOC's log has said: {_quoted(rows, ctx.now)}")
+    elif not unready:
+        parts.append("Its IOC's log has no error line of the last two days that the other IOCs' logs do not have too")  # fmt: skip
+    found = [_logged("ioc_log", "problem" if now or unready else "ok", ". ".join(parts), read, entry)]  # fmt: skip
+    before, started = entry.get("previous"), _when(entry["started"])
+    if before and ctx.now - started < REPLACED and (rows := _unusual(logs, host, own, before)):  # fmt: skip
+        text = f"Its container was replaced {ago(started, ctx.now)} ago; the one before had said: {_quoted(rows, ctx.now)}"  # fmt: skip
+        found.append(_logged("ioc_log_before", "ok", text, read, before))
+    return found
 
 
 def slug(device: str) -> str:

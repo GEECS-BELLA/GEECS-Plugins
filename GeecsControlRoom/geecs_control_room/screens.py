@@ -251,6 +251,9 @@ async def through(
         return unreachable(exc, why)
 
 
+#: Journal rows of one device that ``/api/devices/{name}/writes`` gives.
+WRITES = 200
+
 #: A group widget's key: (device, axis, group), as ``resolve_screen`` bound it.
 GroupKey = tuple[str, Optional[str], str]
 #: The group widgets' keys → each drawn as its device page draws it (``device_pages.embedded``).
@@ -261,6 +264,15 @@ def group_keys(loaded: Loaded) -> list[GroupKey]:
     """The screen's group widgets as (device, axis, group), in order, once each."""
     found = [(w.bind.device or "", w.bind.axis, w.bind.group or "") for row in loaded.rows for b in row if (w := b.widget).kind == "group" and w.bind]  # fmt: skip
     return list(dict.fromkeys(found))
+
+
+async def _writes(module: ModuleClient, name: str) -> tuple[int, Any]:
+    """The device's newest journal rows, oldest first: a read for services that hold no Canopy key."""
+    status, body = await module.get("/journal", device=name, entries=WRITES)
+    if status != 200:
+        return status, body
+    # a module from before the filter answers with every device's rows
+    return 200, {"writes": [w for w in body if w["device"] == name]}
 
 
 def router(settings: Settings, embed: Embed) -> APIRouter:
@@ -298,6 +310,10 @@ def router(settings: Settings, embed: Embed) -> APIRouter:
         except ModuleUnavailable as exc:
             return unreachable(exc, "the module did not answer")
         return JSONResponse(body, status_code=status)
+
+    @r.get("/api/devices/{name}/writes")
+    async def writes(request: Request, name: str) -> Any:
+        return await through(_writes(request.app.state.module, name), "the module did not answer")  # fmt: skip
 
     @r.post("/api/devices/{name}/put")
     async def put(request: Request, name: str, body: PutBody) -> Any:

@@ -38,6 +38,8 @@ class Finding(BaseModel):
     state: Literal["ok", "problem", "unknown"]
     text: str
     as_of: Optional[dt.datetime] = None
+    #: The source's own lines behind the text: kept with the case, never posted.
+    lines: list[str] = []
 
 
 class Case(BaseModel):
