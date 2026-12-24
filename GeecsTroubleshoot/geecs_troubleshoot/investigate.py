@@ -173,8 +173,10 @@ def command(setup: Setup, model: str, first: str) -> list[str]:
     files below the session's folder alone; ``dontAsk``: what is not allowed
     here is refused, not offered; the one MCP server is the read-only one.
     """
-    # the server has no use for the model's key, nor for asking whether it is the newest
-    clean = ["-u", "ANTHROPIC_AUTH_TOKEN", "FASTMCP_CHECK_FOR_UPDATES=off"]
+    # the server has no use for the model's key, nor for asking whether it is the newest;
+    # it starts in the session's folder, where a repo named as a module must not be taken for one
+    unset = ("ANTHROPIC_AUTH_TOKEN", "PYTHONPATH", "PYTHONHOME")
+    clean = [w for name in unset for w in ("-u", name)] + ["PYTHONSAFEPATH=1", "FASTMCP_CHECK_FOR_UPDATES=off"]  # fmt: skip
     servers = {"mcpServers": {"look": {"command": "/usr/bin/env", "args": [*clean, *setup.look]}}}  # fmt: skip
     return [
         "claude", first, "--model", model, "--append-system-prompt", TOLD,

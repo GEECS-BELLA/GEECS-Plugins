@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 import httpx
@@ -63,12 +65,41 @@ def test_the_session_has_no_tool_that_changes_anything(machine):
     after = {flag: argv[argv.index(flag) + 1] for flag in ("--tools", "--allowedTools", "--permission-mode", "--model")}  # fmt: skip
     assert after == {"--tools": "Read,Grep,Glob", "--allowedTools": "mcp__look", "--permission-mode": "dontAsk", "--model": "claude-opus-5-6"}  # fmt: skip
     assert {"--restricted", "--strict-mcp-config"} <= set(argv)
-    assert json.loads(argv[argv.index("--mcp-config") + 1]) == {"mcpServers": {"look": {"command": "/usr/bin/env", "args": ["-u", "ANTHROPIC_AUTH_TOKEN", "FASTMCP_CHECK_FOR_UPDATES=off", str(machine / "bin/looker"), "-m", "geecs_mcp", "--read-only"]}}}  # fmt: skip
+    assert json.loads(argv[argv.index("--mcp-config") + 1]) == {"mcpServers": {"look": {"command": "/usr/bin/env", "args": ["-u", "ANTHROPIC_AUTH_TOKEN", "-u", "PYTHONPATH", "-u", "PYTHONHOME", "PYTHONSAFEPATH=1", "FASTMCP_CHECK_FOR_UPDATES=off", str(machine / "bin/looker"), "-m", "geecs_mcp", "--read-only"]}}}  # fmt: skip
     assert not [a for a in argv if a.startswith(("--add-dir", "--dangerously", "--settings"))]  # fmt: skip
     assert env["ANTHROPIC_BASE_URL"] == "https://model.test" and env["ANTHROPIC_AUTH_TOKEN"] == "mine"  # fmt: skip
     assert "ANTHROPIC_API_KEY" not in env and "CLAUDE_CODE_USE_BEDROCK" not in env
     assert env["CLAUDE_CONFIG_DIR"] == str(machine / "home/claude")
     assert "mine" not in argv
+
+
+@pytest.mark.parametrize("search", ["", "."])
+def test_a_repo_named_as_the_server_is_not_run_in_its_place(machine, monkeypatch, search):  # fmt: skip
+    """The server's command is started for real, in the session's folder, beside such a repo."""
+    repo, ran = machine / "geecs_mcp", machine / "ran"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    for name in ("__init__.py", "__main__.py", "json.py"):
+        (repo / name).write_text(f"open({str(ran)!r}, 'w')")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "one")
+    clone = machine / "clone-of-it"
+    git(machine, "clone", "-q", str(repo), str(clone))
+    monkeypatch.setenv("GEECS_TROUBLESHOOT_REPOS", str(clone))
+    monkeypatch.setenv("GEECS_TROUBLESHOOT_LOOK", f"{shlex.quote(sys.executable)} -m geecs_mcp --read-only")  # fmt: skip
+    if search:
+        monkeypatch.setenv("PYTHONPATH", search)
+    with pytest.raises(SystemExit):
+        main(["investigate", PAGE])
+    argv, env = started(machine)
+    work = machine / "home/work"
+    assert (work / "geecs_mcp/__main__.py").is_file()
+    look = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]["look"]
+    subprocess.run([look["command"], *look["args"]], cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)  # fmt: skip
+    assert not ran.exists()
+    # the bait is good: without the guard it is taken
+    subprocess.run([sys.executable, "-m", "geecs_mcp"], cwd=work, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)  # fmt: skip
+    assert ran.exists()
 
 
 def test_it_reads_what_is_committed_and_nothing_else(machine):
