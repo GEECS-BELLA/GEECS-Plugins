@@ -55,9 +55,10 @@ one) and the checks show its IOC running without it.
 
 It is not offered while a scan is running, for a kind of IOC that is not
 cleared for it, or within two minutes of the last start; the page says which.
-**No answer** means it may or may not have been restarted: look at the camera
+**Camera refused** means another session still holds the camera: restart once
+more after two minutes, then power-cycle the camera. **No answer** means it may or may not have been restarted: look at the camera
 before you press again. If the fault is still there after one restart, a second
-seldom helps. Each restart is posted to the logbook with your name.
+seldom helps. A scan started within seconds of the press can lose the camera. Each restart is posted to the logbook with your name.
 
 Setting it up at a facility:
 [GeecsTroubleshoot's README](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsTroubleshoot/README.md#a-new-facility).

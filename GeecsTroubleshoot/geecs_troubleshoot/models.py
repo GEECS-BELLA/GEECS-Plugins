@@ -50,15 +50,21 @@ class Restart(BaseModel):
     host: str
     service: str
     #: ``unknown``: no answer came, so it may have happened. ``refused``: nothing was touched.
-    state: Literal["restarting", "checking", "done", "not_ready", "failed", "refused", "unknown"] = "restarting"  # fmt: skip
+    #: ``no_camera``: restarted, and its camera would not have it.
+    state: Literal["restarting", "done", "no_camera", "not_ready", "failed", "refused", "unknown"] = "restarting"  # fmt: skip
     text: str = ""
+    #: The outcome is known, and the subject is being read.
+    looking: bool = False
     after: list[Finding] = []
     entry_id: Optional[str] = None
+    #: As the case's own.
+    post_problem: str = ""
+    post_refused: bool = False
 
     @property
     def over(self) -> bool:
-        """Whether its outcome is known, or known to be lost."""
-        return self.state not in ("restarting", "checking")
+        """Whether there is nothing more to wait for."""
+        return self.state != "restarting" and not self.looking
 
     @property
     def owed(self) -> bool:

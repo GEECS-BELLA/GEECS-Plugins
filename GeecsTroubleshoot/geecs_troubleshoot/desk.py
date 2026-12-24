@@ -6,15 +6,15 @@ import asyncio
 import datetime as dt
 import logging
 import secrets
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Optional
 
 from geecs_troubleshoot import checks
 from geecs_troubleshoot.models import Case, Finding, Restart, Subject
 from geecs_troubleshoot.paths import AFTER, checks_for
 from geecs_troubleshoot.post import Logbook, NotPosted
-from geecs_troubleshoot.reads import Reads
-from geecs_troubleshoot.restart import NotNow, Target, ask, offer
+from geecs_troubleshoot.reads import NotHere, Reads
+from geecs_troubleshoot.restart import NotNow, Target, ask, may, target
 from geecs_troubleshoot.settings import Experiment
 from geecs_troubleshoot.store import Store
 
@@ -43,15 +43,18 @@ class Desk:
         """Finish the unfinished cases, now and every ``RETRY_S``."""
         for case in self._store.unfinished():
             for n, r in enumerate(case.restarts):
-                if not r.over:  # this service stopped meanwhile, the host did not
+                # this service stopped meanwhile, the host did not
+                if r.state == "restarting":
                     text = "Troubleshoot itself was restarted before the answer came"
                     self._change_restart(case.id, n, state="unknown", text=text)
+                elif r.looking:
+                    self._change_restart(case.id, n, looking=False)
 
         async def loop() -> None:
             while True:
                 try:
                     for case in self._store.unfinished():
-                        if not case.refused or self._now() - case.created_at < GIVE_UP:
+                        if self._due(case):
                             self._begin(case)
                 except Exception:  # the next round tries again
                     logger.exception("the unfinished cases could not be read")
@@ -76,6 +79,15 @@ class Desk:
         self._begin(case)
         return case, True
 
+    def _tried(self, refused: bool, since: dt.datetime) -> bool:
+        """Whether a post is still tried: what the logbook refuses, for a day."""
+        return not refused or self._now() - since < GIVE_UP
+
+    def _due(self, case: Case) -> bool:
+        """Whether the case itself, or one of its restarts, is still to do."""
+        own = case.entry_id is None and self._tried(case.refused, case.created_at)
+        return own or any(r.over and r.owed and self._tried(r.post_refused, r.at) for r in case.restarts)  # fmt: skip
+
     def _begin(self, case: Case) -> None:
         if case.id in self._work:
             return
@@ -97,27 +109,25 @@ class Desk:
             context = checks.Context(case, exp, self._reads, self._now())
             found = await checks.run(context, checks_for(case.subject.kind, case.problem))  # fmt: skip
             case = self._change(case.id, findings=found, status="checked")
-        if case.entry_id is None:
-            case = await self._post(exp, case)
-        for n, restart in enumerate(case.restarts):
-            if restart.over and restart.owed:
-                try:
-                    entry = await self._logbook.post_restart(exp, case, n, self._reads.settings.browser_url)  # fmt: skip
-                except NotPosted as exc:
-                    logger.warning("restart %d of case %s not posted: %s", n + 1, case.id, exc)  # fmt: skip
-                else:
-                    self._change_restart(case.id, n, entry_id=entry)
+        url = self._reads.settings.browser_url
+        if case.entry_id is None and self._tried(case.refused, case.created_at):
+            entry, why, refused = await self._posted(case.id, self._logbook.post(exp, case, url))  # fmt: skip
+            case = self._change(case.id, entry_id=entry, post_problem=why, refused=refused)  # fmt: skip
+        for n, r in enumerate(case.restarts):
+            if r.over and r.owed and self._tried(r.post_refused, r.at):
+                entry, why, refused = await self._posted(case.id, self._logbook.post_restart(exp, case, n, url))  # fmt: skip
+                self._change_restart(case.id, n, entry_id=entry, post_problem=why, post_refused=refused)  # fmt: skip
 
-    async def _post(self, exp: Experiment, case: Case) -> Case:
+    async def _posted(self, id: str, post: Awaitable[str]) -> tuple[Optional[str], str, bool]:  # fmt: skip
+        """The entry's id; else why there is none, and whether the logbook, or we, would not have it."""
         try:
-            entry = await self._logbook.post(exp, case, self._reads.settings.browser_url)  # fmt: skip
+            return await post, "", False
         except NotPosted as exc:
-            logger.warning("case %s not posted: %s", case.id, exc)
-            return self._change(case.id, post_problem=str(exc), refused=exc.refused)
+            logger.warning("case %s: not posted: %s", id, exc)
+            return None, str(exc), exc.refused
         except Exception as exc:  # say so on the case's page, whatever it was
-            logger.exception("case %s not posted", case.id)
-            return self._change(case.id, post_problem=f"the entry could not be made ({type(exc).__name__})", refused=True)  # fmt: skip
-        return self._change(case.id, entry_id=entry, post_problem="", refused=False)
+            logger.exception("case %s: not posted", id)
+            return None, f"the entry could not be made ({type(exc).__name__})", True
 
     def _change(self, id: str, **update: object) -> Case:
         """Change the case as it is on disk now: its posts and its restarts go on side by side."""
@@ -135,12 +145,24 @@ class Desk:
 
     # ---- a restart of its IOC ------------------------------------------------
 
-    async def restart(self, exp: Experiment, case: Case, by: str) -> Case:
-        """Begin a restart of the case's IOC, if it may be now (``restart.offer``'s refusals)."""
-        ioc = await offer(self._reads, case)
-        # no await from here to the save: two clicks make one restart
+    async def offer(self, case: Case) -> Target:
+        """The case's IOC, if it may be restarted now; ``NotHere``: there is nothing to offer."""
+        if self._reads.settings.restart_socket is None:
+            raise NotHere("no restart helper is set here")
+        ioc = await target(self._reads, case)
+        self._free(ioc)  # before the host is asked, which sees it stopped
+        await may(self._reads, ioc)
+        self._free(ioc)
+        return ioc
+
+    def _free(self, ioc: Target) -> None:
         if ioc in self._restarting:
-            raise NotNow("it is being restarted")
+            raise NotNow(f"{ioc.service} is being restarted")
+
+    async def restart(self, exp: Experiment, case: Case, by: str) -> Case:
+        """Begin a restart of the case's IOC, if it may be now (``offer``'s refusals)."""
+        ioc = await self.offer(case)
+        # no await from here to the save: two clicks make one restart
         case = self._store.get(case.id) or case
         new = Restart(by=by, at=self._now(), host=ioc.host, service=ioc.service)
         case = self._change(case.id, restarts=[*case.restarts, new])
@@ -151,7 +173,9 @@ class Desk:
             self._restarting.pop(ioc, None)
             if not t.cancelled() and (exc := t.exception()):
                 logger.error("restart of case %s failed", case.id, exc_info=exc)
-                self._change_restart(case.id, n, state="unknown", text="something went wrong here")  # fmt: skip
+                last = self._change_restart(case.id, n, looking=False).restarts[n]
+                if last.state == "restarting":
+                    self._change_restart(case.id, n, state="unknown", text="something went wrong here")  # fmt: skip
 
         task.add_done_callback(ended)
         return case
@@ -161,11 +185,11 @@ class Desk:
         assert socket is not None  # ``offer`` had it
         logger.info("case %s: %s restarts %s on %s", case.id, case.restarts[n].by, ioc.service, ioc.host)  # fmt: skip
         state, text = await ask(socket, "restart", ioc)
-        after: list[Finding] = []
-        if state in ("done", "not_ready"):
-            self._change_restart(case.id, n, state="checking", text=text)
+        look = state in ("done", "no_camera", "not_ready")
+        case = self._change_restart(case.id, n, state=state, text=text, looking=look)
+        if look:
             after = await self._after(exp, case)
-        case = self._change_restart(case.id, n, state=state, text=text, after=after)
+            case = self._change_restart(case.id, n, looking=False, after=after)
         self._begin(case)
 
     async def _after(self, exp: Experiment, case: Case) -> list[Finding]:

@@ -29,6 +29,7 @@
     $("state").dataset.state = state;
     $("state").textContent = word;
     $("findings").replaceChildren(...c.findings.map(finding));
+    window.TroubleshootCase = c; // for a script that loads after this was drawn
     document.dispatchEvent(new CustomEvent("case", { detail: c }));
     const posted = $("posted");
     if (!done) posted.textContent = "Checking now. This can take up to half a minute.";

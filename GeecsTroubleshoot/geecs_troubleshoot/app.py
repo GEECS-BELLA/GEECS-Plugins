@@ -161,7 +161,7 @@ def _api(app: FastAPI, settings: Settings, subjects: Subjects, desk: Desk, store
         return _shown(settings, case)
 
 
-def _restarts(app: FastAPI, settings: Settings, reads: Reads, desk: Desk, store: Store) -> None:  # fmt: skip
+def _restarts(app: FastAPI, settings: Settings, desk: Desk, store: Store) -> None:  # fmt: skip
     """The restart of a case's IOC: whether it can be offered now, and the press."""
 
     def known(id: str) -> tuple[Case, Experiment]:
@@ -176,7 +176,7 @@ def _restarts(app: FastAPI, settings: Settings, reads: Reads, desk: Desk, store:
         """Whether the case's IOC may be restarted now; ``shown`` false: there is nothing to say about it."""
         case, _ = known(id)
         try:
-            ioc = await restart.offer(reads, case)
+            ioc = await desk.offer(case)
         except NotHere:
             return {"shown": False}
         except (restart.NotNow, Unread) as exc:
@@ -224,7 +224,7 @@ def create_app(
     _pages(app, make_templates(_PKG / "templates"), store)
 
     _api(app, settings, subjects, desk, store)
-    _restarts(app, settings, reads, desk, store)
+    _restarts(app, settings, desk, store)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

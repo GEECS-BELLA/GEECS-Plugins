@@ -80,7 +80,8 @@ other IOCs print it, since a healthy IOC prints some at every start.
 
 With `GEECS_TROUBLESHOOT_RESTART_SOCKET` set, a case about an IOC, or a device
 that has one, offers to restart it: a name and a confirmation, no password. It
-is refused while a scan runs, or while the scanner does not say. The page then
+is refused while a scan runs, or while no scanner says that none does (an
+experiment without a scanner address gets no restart). The page then
 looks whether the fault is gone, and the logbook gets who pressed and what came
 of it. Without the setting no case offers one.
 
@@ -94,11 +95,13 @@ restarted. One JSON line each way:
 ```
 
 `check` changes nothing and answers `can` or `refused`. `restart` answers when
-it is over: `done`, `not_ready` (started, and slow), `failed`, `refused`
+it is over: `done`, `no_camera` (started, and its camera refused it),
+`not_ready` (started, and slow), `failed`, `refused`
 (nothing was touched) or `unknown` (it may have happened). HTU's helper is
 geecs-epics' Ansible role `ioc_restart`: it runs on the services box as an
 account of its own, whose key can only restart IOCs of the kinds listed on
-each host. Another facility applies the same role, or writes one that answers
+each host. Another facility applies the same role with its own camera image
+and web services' group (the role's defaults name both), or writes one that answers
 these two questions.
 
 ## Asking a model (a trial)

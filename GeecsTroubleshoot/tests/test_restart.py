@@ -79,7 +79,7 @@ def press(client, id, by="Grace"):
 def ended(client, id, posted=True) -> dict:
     for _ in range(300):
         [*_, last] = client.get(f"/api/cases/{id}").json()["restarts"]
-        if last["state"] not in ("restarting", "checking") and (last["entry_id"] or not posted):  # fmt: skip
+        if last["state"] != "restarting" and not last["looking"] and (last["entry_id"] or not posted):  # fmt: skip
             return last
         time.sleep(0.02)
     raise AssertionError(last)
@@ -160,6 +160,10 @@ def test_two_presses_from_two_cases_make_one_restart(helper, page):
     helper.hold.clear()
     one, two = opened(page), opened(page, "ioc", "host1/lab-cam1")
     assert press(page, one).status_code == 202
+    helper.says["check"] = {
+        "result": "refused",
+        "text": "it is stopped, which may be on purpose",
+    }  # as the host sees it now
     again = press(page, two)
     assert again.status_code == 409 and "being restarted" in again.json()["detail"]
     assert press(page, one).status_code == 409
@@ -169,7 +173,7 @@ def test_two_presses_from_two_cases_make_one_restart(helper, page):
 
 
 @pytest.mark.parametrize(("said", "state"), [
-    (None, "unknown"), ("{", "unknown"), ({"result": "sure"}, "unknown"), ([1], "unknown"),
+    ({"result": "can", "text": "yes"}, "unknown"), (None, "unknown"), ("{", "unknown"), ({"result": "sure"}, "unknown"), ([1], "unknown"),
     ({"result": "failed", "text": "no space"}, "failed"),
 ])  # fmt: skip
 def test_a_restart_that_did_not_go_well_is_never_told_as_one_that_did(facility, helper, page, said, state):  # fmt: skip
@@ -219,6 +223,72 @@ def test_a_restart_this_service_did_not_see_the_end_of_is_not_known(facility, he
     page.__exit__(None, None, None)
     last = ended(serve(GEECS_TROUBLESHOOT_RESTART_SOCKET=helper.path), id)
     assert last["state"] == "unknown" and "Troubleshoot itself" in last["text"]
+
+
+def test_a_known_outcome_outlives_this_service(facility, helper, page, serve, monkeypatch):  # fmt: skip
+    monkeypatch.setattr(desk, "AFTER_S", 60)
+    id = opened(page)
+    press(page, id)
+    for _ in range(200):
+        if page.get(f"/api/cases/{id}").json()["restarts"][0]["looking"]:
+            break
+        time.sleep(0.02)
+    page.__exit__(None, None, None)
+    last = ended(serve(GEECS_TROUBLESHOOT_RESTART_SOCKET=helper.path), id)
+    assert (last["state"], last["after"]) == ("done", [])
+
+
+def test_a_camera_that_refused_is_told_so_in_the_logbook(facility, helper, page):
+    helper.says["restart"] = {"result": "no_camera", "text": "power-cycle the camera"}
+    id = opened(page)
+    press(page, id)
+    assert ended(page, id)["state"] == "no_camera"
+    [post] = [e for e in entries(facility) if "Restart 1" in e["body_md"]]
+    assert "refused by its camera" in post["body_md"] and "power-cycle" in post["body_md"].replace("\\", "")  # fmt: skip
+
+
+def test_without_a_scanner_nobody_can_say_that_none_runs(helper, serve):
+    client = serve(GEECS_TROUBLESHOOT_RESTART_SOCKET=helper.path, GEECS_TROUBLESHOOT_SCANNERS=None)  # fmt: skip
+    id = opened(client)
+    assert "nobody can say" in client.get(f"/api/cases/{id}/restart").json()["why"]
+    assert press(client, id).status_code == 409 and helper.did() == []
+
+
+def test_files_changed_on_the_host_are_said_before_the_press(facility, helper, page):
+    body = json.loads(facility.iocs.read_text())
+    body["hosts"][0]["services"][0]["behind"] = True
+    facility.iocs.write_text(json.dumps(body))
+    facility.front()
+    offer = page.get(f"/api/cases/{opened(page)}/restart").json()
+    assert "takes them up" in offer["stops"]
+
+
+def test_a_restart_the_logbook_refuses_is_tried_for_a_day_of_its_own(facility, helper, serve, monkeypatch):  # fmt: skip
+    import datetime as dt
+
+    from geecs_troubleshoot.post import Logbook, NotPosted
+
+    monkeypatch.setattr(desk, "RETRY_S", 0.03)
+    clock, tries = [dt.datetime.now().astimezone()], []
+    client = serve(GEECS_TROUBLESHOOT_RESTART_SOCKET=helper.path, now=lambda: clock[0])
+    id = opened(client)
+    clock[0] += dt.timedelta(days=3)
+
+    async def no(*_):
+        tries.append(1)
+        raise NotPosted("the logbook answered 422", True)
+
+    monkeypatch.setattr(Logbook, "post_restart", no)
+    # the sources' own times are now, three days before this clock
+    press(client, id)
+    last = ended(client, id, posted=False)
+    time.sleep(0.2)
+    assert len(tries) > 1 and client.get(f"/api/cases/{id}").json()["restarts"][0]["post_problem"]  # fmt: skip
+    clock[0] += dt.timedelta(days=2)
+    time.sleep(0.1)
+    n = len(tries)
+    time.sleep(0.2)
+    assert len(tries) == n and last["state"] == "done"
 
 
 def test_a_press_needs_a_name(page):

@@ -66,8 +66,11 @@ async def _health(reads: Reads, title: str, url: str) -> str:
 async def _helper(socket: Optional[Path]) -> str:
     if socket is None:
         raise NotHere("no socket is set")
-    if not socket.is_socket():
-        raise Unread(f"nothing listens at {socket}")
+    try:
+        _, writer = await asyncio.open_unix_connection(str(socket))
+    except OSError as exc:
+        raise Unread(f"nothing answers at {socket}") from exc
+    writer.close()
     return str(socket)
 
 

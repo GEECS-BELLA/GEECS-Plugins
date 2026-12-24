@@ -68,6 +68,7 @@ def body(case: Case, browser_url: str = "") -> str:
 
 _CAME = {
     "done": "restarted",
+    "no_camera": "**restarted, and refused by its camera**",
     "not_ready": "restarted, not finished starting",
     "failed": "**could not be restarted**",
     "unknown": "**no answer: it may or may not have been restarted**",

@@ -19,9 +19,12 @@ from geecs_troubleshoot.reads import NotHere, Reads, Unread
 from geecs_troubleshoot.settings import Experiment
 
 #: Longer than the helper itself waits for a host.
-CHECK_S, RESTART_S = 30.0, 300.0
+CHECK_S, RESTART_S = 30.0, 360.0
 #: What the helper may answer (README, "Restarting an IOC").
-RESULTS = ("can", "refused", "done", "not_ready", "failed", "unknown")
+RESULTS = {
+    "check": ("can", "refused"),
+    "restart": ("refused", "done", "no_camera", "not_ready", "failed", "unknown"),
+}
 
 
 class NotNow(Exception):
@@ -36,6 +39,8 @@ class Target:
     service: str
     devices: tuple[str, ...] = ()
     experiments: tuple[Experiment, ...] = field(default=(), compare=False)
+    #: Its files on the host changed since it was last deployed.
+    behind: bool = field(default=False, compare=False)
 
 
 async def target(reads: Reads, case: Case) -> Target:
@@ -58,11 +63,11 @@ async def target(reads: Reads, case: Case) -> Target:
         if served:
             devices += served
             experiments.append(exp)
-    hosts = [h["host"] for h in (await reads.iocs())["hosts"] if where in ("", h["host"]) and any(s["name"] == service for s in h["services"])]  # fmt: skip
-    if len(hosts) != 1:
-        raise Unread(f"{service} is on more than one host" if hosts else f"no host that answered has {service}")  # fmt: skip
+    found = [(h["host"], s.get("behind") is True) for h in (await reads.iocs())["hosts"] if where in ("", h["host"]) for s in h["services"] if s["name"] == service]  # fmt: skip
+    if len(found) != 1:
+        raise Unread(f"{service} is on more than one host" if found else f"no host that answered has {service}")  # fmt: skip
     # one that no registry names may be any experiment's
-    return Target(hosts[0], service, tuple(devices), tuple(experiments) or reads.settings.experiments)  # fmt: skip
+    return Target(found[0][0], service, tuple(devices), tuple(experiments) or reads.settings.experiments, found[0][1])  # fmt: skip
 
 
 async def no_scan(reads: Reads, ioc: Target) -> None:
@@ -70,8 +75,8 @@ async def no_scan(reads: Reads, ioc: Target) -> None:
     for exp in ioc.experiments:
         try:
             s = await reads.scanner(exp, "status")
-        except NotHere:
-            continue
+        except NotHere as exc:
+            raise NotNow(f"nobody can say whether {exp.name} is scanning: {exc}") from exc  # fmt: skip
         except Unread as exc:
             raise NotNow(f"whether {exp.name} is scanning is not known: {exc}") from exc
         if s.get("connected") is not True:
@@ -100,24 +105,23 @@ async def ask(socket: Path, do: Literal["check", "restart"], ioc: Target) -> tup
         return lost, "no answer in time"
     except (OSError, ValueError):
         return lost, "the restart helper gave no answer"
-    if not isinstance(said, dict) or said.get("result") not in RESULTS:
+    if not isinstance(said, dict) or said.get("result") not in RESULTS[do]:  # fmt: skip
         return lost, "the restart helper's answer could not be read"
     return said["result"], str(said.get("text") or "")[:300]
 
 
-async def offer(reads: Reads, case: Case) -> Target:
-    """The IOC, if it may be restarted now; ``NotHere``: there is nothing to offer."""
-    if (socket := reads.settings.restart_socket) is None:
-        raise NotHere("no restart helper is set here")
-    ioc = await target(reads, case)
+async def may(reads: Reads, ioc: Target) -> None:
+    """Refuse unless the host says it may be restarted and no scan runs."""
+    socket = reads.settings.restart_socket
+    assert socket is not None  # the desk had it
     result, text = await ask(socket, "check", ioc)
     if result != "can":
         raise NotNow(text)
     await no_scan(reads, ioc)
-    return ioc
 
 
 def stops(ioc: Target) -> str:
     """What a restart takes away while it lasts, for the person who presses."""
     whose = f"{named(list(ioc.devices))} give{'s' if len(ioc.devices) == 1 else ''}" if ioc.devices else "Its devices give"  # fmt: skip
-    return f"{whose} nothing for about a minute, and a setting it does not save goes back to its start value."
+    changed = " Its files on the host have changed since it was deployed: it takes them up." if ioc.behind else ""  # fmt: skip
+    return f"{whose} nothing for about a minute, and a setting it does not save goes back to its start value.{changed}"

@@ -3,11 +3,9 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const root = document.body.dataset.root, url = `${root}/api/cases/${encodeURIComponent($("case").dataset.id)}`;
-  const OVER = ["done", "not_ready", "failed", "refused", "unknown"];
   const SAYS = {
     restarting: ["running", "restarting", "Stopping it, waiting 20 seconds, and starting it again"],
-    checking: ["running", "checking", "It is started. Looking whether the fault is gone"],
-    done: ["ok", "restarted"], not_ready: ["degraded", "slow to start"], failed: ["failed", "failed"], refused: ["unknown", "not restarted"], unknown: ["unknown", "no answer"],
+    done: ["ok", "restarted"], no_camera: ["failed", "camera refused"], not_ready: ["degraded", "slow to start"], failed: ["failed", "failed"], refused: ["unknown", "not restarted"], unknown: ["unknown", "no answer"],
   };
   const FOLLOW_MS = 2000;
   let asked = false;
@@ -30,11 +28,13 @@
       const [state, word, text] = SAYS[r.state];
       const when = new Date(r.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       rows.push(line(state, word, `${r.service} at ${when} by ${r.by}. ${text || r.text}`));
+      if (r.looking) rows.push(line("running", "looking", "Looking whether the fault is gone"));
+      if (r.post_problem && !r.entry_id) rows.push(line("unknown", "not posted", `Not in the logbook yet: ${r.post_problem}`));
       for (const f of r.after) rows.push(line(...FOUND[f.state], f.text));
     }
     $("restarts").replaceChildren(...rows);
     if (rows.length) $("restart").hidden = false;
-    return c.restarts.every((r) => OVER.includes(r.state));
+    return c.restarts.every((r) => r.state !== "restarting" && !r.looking);
   }
 
   async function offer() {
@@ -49,7 +49,7 @@
     $("restart").hidden = false;
     $("restart-why").hidden = o.can;
     $("restart-row").hidden = !o.can;
-    if (!o.can) { $("restart-why").textContent = `It cannot be restarted from here now: ${o.why}`; return; }
+    if (!o.can) { $("restart-why").textContent = `It is not restarted from here: ${o.why}`; return; }
     $("restart-open").textContent = `Restart ${o.service}`;
     $("restart-note").textContent = "No scan is running.";
     $("restart-title").textContent = `Restart ${o.service} on ${o.host}?`;
@@ -65,11 +65,13 @@
     if (over) offer(); else setTimeout(follow, FOLLOW_MS);
   }
 
-  document.addEventListener("case", (ev) => {
-    if (asked || ev.detail.status !== "checked") return;
+  function drawn(c) {
+    if (asked || !c || c.status !== "checked") return;
     asked = true;
-    if (draw(ev.detail)) offer(); else follow();
-  });
+    if (draw(c)) offer(); else follow();
+  }
+  document.addEventListener("case", (ev) => drawn(ev.detail));
+  drawn(window.TroubleshootCase);
   $("restart-open").addEventListener("click", () => {
     $("restart-refused").hidden = true;
     $("restart-by").value = window.GeecsOperator ? window.GeecsOperator.get() : "";
