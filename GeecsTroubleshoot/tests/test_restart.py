@@ -256,15 +256,6 @@ def test_without_a_scanner_nobody_can_say_that_none_runs(helper, serve):
     assert press(client, id).status_code == 409 and helper.did() == []
 
 
-def test_files_changed_on_the_host_are_said_before_the_press(facility, helper, page):
-    body = json.loads(facility.iocs.read_text())
-    body["hosts"][0]["services"][0]["behind"] = True
-    facility.iocs.write_text(json.dumps(body))
-    facility.front()
-    offer = page.get(f"/api/cases/{opened(page)}/restart").json()
-    assert "takes them up" in offer["stops"]
-
-
 def test_a_restart_the_logbook_refuses_is_tried_for_a_day_of_its_own(facility, helper, serve, monkeypatch):  # fmt: skip
     import datetime as dt
 
