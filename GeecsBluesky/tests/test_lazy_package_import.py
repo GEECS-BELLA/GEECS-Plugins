@@ -60,3 +60,37 @@ def test_package_and_qs_client_import_light() -> None:
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+_STREAM_START_CODE = """
+import sys
+import threading
+
+from geecs_bluesky.qs_client.progress import ProgressStream
+
+loaded = []
+
+
+class Recorder:
+    def __init__(self, **kwargs):
+        pass
+
+    def start(self):
+        loaded.append("bluesky.callbacks.zmq" in sys.modules)
+
+
+threading.Thread = Recorder
+ProgressStream().ensure_started("localhost:1", "localhost:2")
+assert loaded == [True, True], loaded
+"""
+
+
+def test_the_streams_import_bluesky_before_their_threads_start() -> None:
+    """Two threads first importing bluesky at once deadlock, and the document stream is never retried."""
+    result = subprocess.run(
+        [sys.executable, "-c", _STREAM_START_CODE],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr

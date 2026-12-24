@@ -31,7 +31,7 @@ class Problem:
 #: The checks every case of a kind runs, in the order they are shown.
 STANDARD: dict[Kind, tuple[c.Check, ...]] = {
     "device": (c.device_state, c.device_message, c.device_ioc, c.device_ioc_log, c.recent_writes, c.other_devices),
-    "ioc": (c.ioc_container, c.ioc_log, c.service_health, c.ioc_devices),
+    "ioc": (c.ioc_container, c.ioc_log, c.service_health, c.ioc_devices, c.ioc_faults),
     "scanner": (c.scanner_status, c.scanner_queue, c.scanner_progress, c.devices_with_faults),
 }  # fmt: skip
 
