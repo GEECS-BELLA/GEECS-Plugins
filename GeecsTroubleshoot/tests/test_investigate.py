@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+from pathlib import Path
 
 import httpx
 import pytest
@@ -62,7 +63,7 @@ def test_the_session_has_no_tool_that_changes_anything(machine):
     after = {flag: argv[argv.index(flag) + 1] for flag in ("--tools", "--allowedTools", "--permission-mode", "--model")}  # fmt: skip
     assert after == {"--tools": "Read,Grep,Glob", "--allowedTools": "mcp__look", "--permission-mode": "dontAsk", "--model": "claude-opus-5-6"}  # fmt: skip
     assert {"--restricted", "--strict-mcp-config"} <= set(argv)
-    assert json.loads(argv[argv.index("--mcp-config") + 1]) == {"mcpServers": {"look": {"command": "looker", "args": ["-m", "geecs_mcp", "--read-only"]}}}  # fmt: skip
+    assert json.loads(argv[argv.index("--mcp-config") + 1]) == {"mcpServers": {"look": {"command": "/usr/bin/env", "args": ["-u", "ANTHROPIC_AUTH_TOKEN", "FASTMCP_CHECK_FOR_UPDATES=off", str(machine / "bin/looker"), "-m", "geecs_mcp", "--read-only"]}}}  # fmt: skip
     assert not [a for a in argv if a.startswith(("--add-dir", "--dangerously", "--settings"))]  # fmt: skip
     assert env["ANTHROPIC_BASE_URL"] == "https://model.test" and env["ANTHROPIC_AUTH_TOKEN"] == "mine"  # fmt: skip
     assert "ANTHROPIC_API_KEY" not in env and "CLAUDE_CODE_USE_BEDROCK" not in env
@@ -79,7 +80,8 @@ def test_it_reads_what_is_committed_and_nothing_else(machine):
     assert sorted(p.name for p in (work / "facility").iterdir()) == ["CLAUDE.md"]
     assert (work / "facility/CLAUDE.md").read_text() == "the map"
     assert json.loads((work / "case-abc.json").read_text())["title"] == "U_Cam"
-    assert (machine / "home").stat().st_mode & 0o077 == 0
+    for folder in ("home", "home/claude", "home/work"):
+        assert (machine / folder).stat().st_mode & 0o077 == 0
     (machine / "facility.git/NEW.md").write_text("new")
     git(machine / "facility.git", "add", ".")
     git(machine / "facility.git", "commit", "-qm", "two")
@@ -87,6 +89,60 @@ def test_it_reads_what_is_committed_and_nothing_else(machine):
     with pytest.raises(SystemExit):
         main(["investigate", PAGE])
     assert (work / "facility/NEW.md").exists()
+
+
+def test_a_folder_it_did_not_make_is_never_replaced(machine):
+    """A home that is a person's own folder: their clone in ``work`` stays as it is."""
+    theirs = machine / "home/work/facility"
+    theirs.mkdir(parents=True)
+    (theirs / "unsaved").write_text("mine")
+    with pytest.raises(SystemExit, match="not a copy made here"):
+        main(["investigate", PAGE])
+    assert (theirs / "unsaved").read_text() == "mine" and not (machine / "argv").exists()  # fmt: skip
+
+
+def test_a_copy_that_broke_off_is_made_again(machine):
+    half = machine / "home/work/facility"
+    half.mkdir(parents=True)
+    (half / "half").write_text("")
+    (machine / "home/work/.facility.commit").write_text("")
+    with pytest.raises(SystemExit):
+        main(["investigate", PAGE])
+    assert [p.name for p in half.iterdir()] == ["CLAUDE.md"]
+
+
+def test_a_repo_no_longer_named_is_no_longer_read(machine, monkeypatch):
+    work = machine / "home/work"
+    (work / "old").mkdir(parents=True)
+    (work / ".old.commit").write_text("1")
+    (work / "theirs").mkdir()
+    with pytest.raises(SystemExit):
+        main(["investigate", PAGE])
+    assert sorted(p.name for p in work.iterdir()) == [".facility.commit", "case-abc.json", "facility", "theirs"]  # fmt: skip
+    clone = str(machine / "my-clone")
+    monkeypatch.setenv("GEECS_TROUBLESHOOT_REPOS", f"{clone}{os.pathsep}{clone}")
+    with pytest.raises(SystemExit, match="both named facility"):
+        main(["investigate", PAGE])
+
+
+def test_a_link_that_leads_out_of_a_repo_is_not_copied(machine):
+    origin = machine / "facility.git"
+    (origin / "out").symlink_to("/etc/hosts")
+    git(origin, "add", ".")
+    git(origin, "commit", "-qm", "link")
+    git(machine / "my-clone", "fetch", "-q")
+    with pytest.raises(SystemExit, match="could not be copied"):
+        main(["investigate", PAGE])
+    assert not (machine / "argv").exists()
+
+
+def test_the_service_starts_no_program():
+    """The import rule sees ``subprocess``; these are the other ways."""
+    package = Path(investigate.__file__).parent
+    for file in package.glob("*.py"):
+        if file.name != "investigate.py":
+            for word in ("create_subprocess", "os.system", "os.popen", "posix_spawn", "os.exec", "multiprocessing"):  # fmt: skip
+                assert word not in file.read_text(), (file.name, word)
 
 
 def test_a_clone_whose_origin_has_no_name_replaces_no_folder(machine):

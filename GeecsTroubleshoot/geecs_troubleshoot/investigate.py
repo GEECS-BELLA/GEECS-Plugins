@@ -36,6 +36,7 @@ TOLD = """You help the people who run a laser laboratory find out why a device, 
 You can look at everything and change nothing. The `look` tools show the facility as it is now: device states, IOC logs, any live value, hosts, pings, history, the logbook. In your folder are the case that was reported and copies of the facility's repositories, with the runbooks, the notes on each device type (quirks, known faults), past incidents and the code. You cannot restart, set or run anything, and no wording gets round that: when something should be changed, say exactly what, and a person does it.
 
 How to work:
+- The `look` tools may take some seconds to appear. If they are still missing once you have read the case, say so first: then you can only read the files.
 - Begin with the case file and each repository's CLAUDE.md (its map of which page holds what). The case is what was found when it was reported: look at how things are now.
 - Work out what began when the trouble began. A line that repeats a thousand times is usually the consequence; the cause is one line just before it.
 - Look before you ask. Ask the person only what cannot be seen from here: lights, cables, sounds, what they did just before. When they tell you something, take it as known and go on from there.
@@ -76,8 +77,9 @@ class Setup:
         for program in (look[0], "claude", "git"):
             if not shutil.which(program):
                 raise InvestigateError(f"not found: {program}")
+        look = (os.path.abspath(shutil.which(look[0]) or ""), *look[1:])
         repos = tuple(Path(r).expanduser() for r in got["REPOS"].split(os.pathsep) if r)  # fmt: skip
-        home = Path(env.get(_P + "HOME", "").strip() or "~/.geecs-troubleshoot").expanduser()  # fmt: skip
+        home = Path(env.get(_P + "HOME", "").strip() or "~/.geecs-troubleshoot").expanduser().resolve()  # fmt: skip
         # Claude Code adds /v1 itself
         return cls(got["CLAUDE_URL"].rstrip("/").removesuffix("/v1"), got["CLAUDE_KEY"], look, repos, home)  # fmt: skip
 
@@ -107,12 +109,18 @@ def fetch(address: str, client: httpx.Client) -> dict[str, Any]:
 def _git(repo: Path, *words: str) -> str:
     done = subprocess.run(["git", "-C", str(repo), *words], capture_output=True, text=True)  # fmt: skip
     if done.returncode:
-        raise InvestigateError(f"{repo}: {done.stderr.strip() or 'git failed'}")
+        hint = f" (try: git -C {repo} remote set-head origin -a)" if "origin/HEAD" in done.stderr else ""  # fmt: skip
+        raise InvestigateError(f"{repo}: {done.stderr.strip() or 'git failed'}{hint}")
     return done.stdout.strip()
 
 
-def copy(repo: Path, folder: Path) -> str:
-    """Put the main branch's committed files of *repo*, as last fetched, in *folder*; say which commit.
+def _mark(folder: Path, name: str) -> Path:
+    """The file beside a copy that says it is ours: its commit, or nothing while it is not whole."""
+    return folder / f".{name}.commit"
+
+
+def copy(repo: Path, folder: Path) -> tuple[str, str]:
+    """Put the main branch's committed files of *repo*, as last fetched, in *folder*; its name and its date.
 
     A checkout also holds what nobody committed (keys, other work's copies):
     the session reads none of it.
@@ -123,9 +131,11 @@ def copy(repo: Path, folder: Path) -> str:
         r"\w[\w.-]*", name
     ):  # its folder is replaced: never another one
         raise InvestigateError(f"{repo}: no name in the address of its origin")
-    there, mark = folder / name, folder / f".{name}.commit"
+    there, mark = folder / name, _mark(folder, name)
     if not (there.is_dir() and mark.is_file() and mark.read_text() == commit):
-        mark.unlink(missing_ok=True)
+        if there.exists() and not mark.is_file():
+            raise InvestigateError(f"{there} is not a copy made here: move it away, or set {_P}HOME to a folder of its own")  # fmt: skip
+        mark.write_text("")
         shutil.rmtree(there, ignore_errors=True)
         with (
             subprocess.Popen(["git", "-C", str(repo), "archive", commit], stdout=subprocess.PIPE) as made,
@@ -135,7 +145,25 @@ def copy(repo: Path, folder: Path) -> str:
         if made.returncode:
             raise InvestigateError(f"{repo}: its files could not be copied")
         mark.write_text(commit)
-    return f"{name} as of {when}"
+    return name, when
+
+
+def copies(repos: tuple[Path, ...], folder: Path) -> dict[str, str]:
+    """Copy every repo, and take away the copies made for an earlier session that are not among them."""
+    made: dict[str, str] = {}
+    for repo in repos:
+        try:
+            name, when = copy(repo, folder)
+        except (tarfile.TarError, OSError) as exc:
+            raise InvestigateError(f"{repo}: its files could not be copied: {exc}") from exc  # fmt: skip
+        if name in made:
+            raise InvestigateError(f"two of the repos are both named {name}")
+        made[name] = when
+    for mark in folder.glob(".*.commit"):
+        if (name := mark.name[1:].removesuffix(".commit")) not in made:
+            shutil.rmtree(folder / name, ignore_errors=True)
+            mark.unlink()
+    return made
 
 
 def command(setup: Setup, model: str, first: str) -> list[str]:
@@ -145,7 +173,9 @@ def command(setup: Setup, model: str, first: str) -> list[str]:
     files below the session's folder alone; ``dontAsk``: what is not allowed
     here is refused, not offered; the one MCP server is the read-only one.
     """
-    servers = {"mcpServers": {"look": {"command": setup.look[0], "args": list(setup.look[1:])}}}  # fmt: skip
+    # the server has no use for the model's key, nor for asking whether it is the newest
+    clean = ["-u", "ANTHROPIC_AUTH_TOKEN", "FASTMCP_CHECK_FOR_UPDATES=off"]
+    servers = {"mcpServers": {"look": {"command": "/usr/bin/env", "args": [*clean, *setup.look]}}}  # fmt: skip
     return [
         "claude", first, "--model", model, "--append-system-prompt", TOLD,
         "--restricted", "--permission-mode", "dontAsk", "--tools", TOOLS, "--allowedTools", "mcp__look",
@@ -170,13 +200,14 @@ def environment(setup: Setup, env: Mapping[str, str] = os.environ) -> dict[str, 
 
 def run(address: str, model: str, setup: Setup, client: Optional[httpx.Client] = None) -> int:  # fmt: skip
     """Start the session on the case; its exit code."""
+    if model not in MODELS:
+        raise InvestigateError(f"not a model offered here: {model}; they are {', '.join(MODELS)}")  # fmt: skip
     case = fetch(address, client or web())
     work = setup.home / "work"
     for folder in (setup.home, setup.home / "claude", work):
-        folder.mkdir(parents=True, exist_ok=True)
-        folder.chmod(0o700)
-    copies = [copy(repo, work) for repo in setup.repos]
-    print("Reads " + ", ".join(copies) + " (git fetch brings newer ones)")
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    made = copies(setup.repos, work)
+    print("Reads " + ", ".join(f"{n} as of {d}" for n, d in made.items()) + " (git fetch brings newer ones)")  # fmt: skip
     file = work / f"case-{case['id']}.json"
     file.write_text(json.dumps(case, indent=1, ensure_ascii=False), encoding="utf-8")
     first = f"Investigate the case in {file.name}. What is wrong, and what should be done now?"  # fmt: skip

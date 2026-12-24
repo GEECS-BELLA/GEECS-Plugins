@@ -8,7 +8,7 @@ import sys
 
 import uvicorn
 
-from geecs_troubleshoot import doctor, investigate
+from geecs_troubleshoot import doctor
 from geecs_troubleshoot.app import create_app
 from geecs_troubleshoot.settings import Settings, SettingsError
 
@@ -21,9 +21,11 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("check", help="say what is connected, and stop")
     looking = commands.add_parser("investigate", help="a Claude session on one case, on your own machine and key")  # fmt: skip
     looking.add_argument("case", help="the address of the case's page")
-    looking.add_argument("--model", choices=investigate.MODELS, default=investigate.MODELS[0])  # fmt: skip
+    looking.add_argument("--model", default="claude-opus-5-6")
     args = parser.parse_args(argv)
     if args.command == "investigate":  # on a person's machine: no service settings
+        from geecs_troubleshoot import investigate  # never loaded by the service
+
         try:
             sys.exit(investigate.run(args.case, args.model, investigate.Setup.from_env()))  # fmt: skip
         except investigate.InvestigateError as exc:

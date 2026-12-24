@@ -577,7 +577,7 @@ forbidden_modules =
     ophyd
 
 [importlinter:contract:troubleshoot-service-runs-nothing]
-name = The Troubleshoot service starts no program: only the command a person runs in their own terminal (investigate) does, and the service never reaches it
+name = The Troubleshoot service imports neither subprocess nor investigate, the command a person runs in their own terminal (other ways to start a program: its test_the_service_starts_no_program)
 type = forbidden
 source_modules =
     geecs_troubleshoot.app

@@ -85,21 +85,28 @@ the logbook) and at the facility's repos, and it can change nothing. It runs
 on your own machine with your own key; the service holds none. `--model`
 picks another model.
 
+What you type is yours, though: a line that starts with `!` runs on your
+machine, as in any Claude Code session.
+
 It needs [Claude Code](https://code.claude.com), this package with its extra
 `investigate`, and the read-only server set up
 (`GEECS-MCP/deploy/DEPLOYMENT.md`, "The read-only server"). Then:
 
 ```
 export GEECS_TROUBLESHOOT_CLAUDE_URL=<the model's address>
-export GEECS_TROUBLESHOOT_CLAUDE_KEY=<your key>
+export GEECS_TROUBLESHOOT_CLAUDE_KEY=<your key, sent as a Bearer token>
 export GEECS_TROUBLESHOOT_LOOK="<GEECS-MCP's python> -m geecs_mcp --read-only"
 export GEECS_TROUBLESHOOT_REPOS=<the facility repo's clone>:<this repo's clone>
 ```
 
+The first time, Claude Code asks for a colour theme and whether you trust the
+folder: choose **Yes** (its default is to exit). A clone that does not know
+its main branch needs `git remote set-head origin -a` once.
+
 The session reads copies of what is committed on each repo's main branch as
 you last fetched it, never the clone itself. Copies, cases and the
-conversations are kept in `~/.geecs-troubleshoot` (`GEECS_TROUBLESHOOT_HOME`),
-readable by you alone.
+conversations are kept in `~/.geecs-troubleshoot` (`GEECS_TROUBLESHOOT_HOME`:
+a folder of its own), readable by you alone.
 
 ## Addresses
 
