@@ -39,8 +39,6 @@ class Target:
     service: str
     devices: tuple[str, ...] = ()
     experiments: tuple[Experiment, ...] = field(default=(), compare=False)
-    #: Its files on the host changed since it was last deployed.
-    behind: bool = field(default=False, compare=False)
 
 
 async def target(reads: Reads, case: Case) -> Target:
@@ -63,11 +61,11 @@ async def target(reads: Reads, case: Case) -> Target:
         if served:
             devices += served
             experiments.append(exp)
-    found = [(h["host"], s.get("behind") is True) for h in (await reads.iocs())["hosts"] if where in ("", h["host"]) for s in h["services"] if s["name"] == service]  # fmt: skip
-    if len(found) != 1:
-        raise Unread(f"{service} is on more than one host" if found else f"no host that answered has {service}")  # fmt: skip
+    hosts = [h["host"] for h in (await reads.iocs())["hosts"] if where in ("", h["host"]) for s in h["services"] if s["name"] == service]  # fmt: skip
+    if len(hosts) != 1:
+        raise Unread(f"{service} is on more than one host" if hosts else f"no host that answered has {service}")  # fmt: skip
     # one that no registry names may be any experiment's
-    return Target(found[0][0], service, tuple(devices), tuple(experiments) or reads.settings.experiments, found[0][1])  # fmt: skip
+    return Target(hosts[0], service, tuple(devices), tuple(experiments) or reads.settings.experiments)  # fmt: skip
 
 
 async def no_scan(reads: Reads, ioc: Target) -> None:
@@ -123,5 +121,4 @@ async def may(reads: Reads, ioc: Target) -> None:
 def stops(ioc: Target) -> str:
     """What a restart takes away while it lasts, for the person who presses."""
     whose = f"{named(list(ioc.devices))} give{'s' if len(ioc.devices) == 1 else ''}" if ioc.devices else "Its devices give"  # fmt: skip
-    changed = " Its files on the host have changed since it was deployed: it takes them up." if ioc.behind else ""  # fmt: skip
-    return f"{whose} nothing for about a minute, and a setting it does not save goes back to its start value.{changed}"
+    return f"{whose} nothing for about a minute, and a setting it does not save goes back to its start value."
