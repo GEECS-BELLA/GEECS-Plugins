@@ -270,6 +270,25 @@ def test_a_fault_behind_a_running_ioc_is_said_to_be_there(facility, serve, verdi
     assert case["findings"][0]["check"] == "heartbeat" and says in case["findings"][0]["text"]  # fmt: skip
 
 
+def test_the_iocs_of_one_experiment_do_not_wait_for_anothers_list(facility, serve, monkeypatch):  # fmt: skip
+    from conftest import device
+
+    monkeypatch.setattr("geecs_troubleshoot.reads.TTL_S", -1)  # every read is seen
+
+    facility.devices["rows"][CAMERA] = device(CAMERA, "error", "ad_camera_chain", "camera", cause="error: detector")  # fmt: skip
+    facility.front()
+    two = "http://scanner2.test"
+    folder = facility.root / "configs/scanner_configs/experiments/Two"
+    folder.mkdir()
+    (folder / "panel_devices.yaml").write_text("schema_version: 1\ndevices:\n  U_Far: {family: ad_camera_chain, prefix: 'two:far:', ioc: two-far}\n")  # fmt: skip
+    client = serve(GEECS_TROUBLESHOOT_LOGBOOKS=f"Lab={LOGBOOK},Two={LOGBOOK}", GEECS_TROUBLESHOOT_SCANNERS=f"Lab={SCANNER},Two={two}")  # fmt: skip
+    client.get("/api/subjects")
+    facility.sent.clear()
+    case = finished(client, report(client, "ioc", "host1/lab-cam1", "not-sure").json()["id"])  # fmt: skip
+    assert any(f["text"].startswith(f"{CAMERA}: ") for f in case["findings"])
+    assert not [url for _, url in facility.sent if url.startswith(two)]
+
+
 def test_one_unreadable_case_does_not_hold_up_the_rest(facility, serve, monkeypatch):
     import sqlite3
 
@@ -335,6 +354,38 @@ def test_a_second_experiment_is_checked_as_itself(facility, serve):
     assert texts(case)["device_state"] == ("problem", "Its state is unreachable")
     found = texts(finished(client, report(client, "ioc", "host1/lab-motor", "down").json()["id"]))  # fmt: skip
     assert found["devices_served"] == ("problem", f"It serves {CAMERA}. Those with a fault now: {CAMERA}")  # fmt: skip
+
+
+def test_an_iocs_faulty_device_tells_its_own_state(facility, serve):
+    device = facility.devices["rows"][CAMERA]
+    facility.devices["rows"][CAMERA] = device | {"word": "error"}
+    facility.answers[f"{ROOM}/api/devices/{CAMERA}"]["state"] = "error"
+    facility.front()
+    client = serve()
+    case = finished(client, report(client, "ioc", "host1/lab-cam1", "down").json()["id"])  # fmt: skip
+    assert texts(case)["device_state"] == ("problem", f"{CAMERA}: Its state is error")
+
+
+@pytest.mark.parametrize("beat, says", [("live", 5), ("unreachable", 1)])
+def test_an_ioc_with_many_faulty_devices_is_not_told_over_and_over(facility, serve, beat, says):  # fmt: skip
+    """Three tell their state, the heartbeat's line comes once, the rest are named; of an IOC that does not answer, that alone."""
+    names = [f"U_M{n}" for n in range(5)]
+    registry = next(facility.root.rglob("panel_devices.yaml"))
+    registry.write_text("schema_version: 1\ndevices:\n" + "".join(f"  {n}: {{family: ad_camera_chain, prefix: 'lab:{n}:', ioc: lab-cam1}}\n" for n in names))  # fmt: skip
+    like = facility.devices["rows"][CAMERA]
+    for n in names:
+        facility.devices["rows"][n] = like | {"name": n, "word": "error"}
+        facility.answers[f"{ROOM}/api/devices/{n}"] = {"source": "native", "state": "error", "heartbeat": beat, "roles": []}  # fmt: skip
+    facility.front()
+    client = serve()
+    case = finished(client, report(client, "ioc", "host1/lab-cam1", "down").json()["id"])  # fmt: skip
+    own = [f["text"] for f in case["findings"] if "U_M" in f["text"] and f["check"] != "devices_served"]  # fmt: skip
+    assert len(own) == says, own
+    if beat == "unreachable":
+        assert own == ["U_M0: Its IOC's heartbeat is unreachable"]
+    else:
+        assert sum("Its IOC is running" in t for t in own) == 1
+        assert own[-1].endswith("with a fault too: U_M3, U_M4")
 
 
 @pytest.mark.parametrize("last, fault, judged, says", [

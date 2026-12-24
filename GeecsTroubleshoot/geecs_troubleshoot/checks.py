@@ -20,7 +20,7 @@ from typing import Optional
 
 from geecs_schemas import load_families
 
-from geecs_troubleshoot.models import Case, Finding
+from geecs_troubleshoot.models import Case, Finding, Subject
 from geecs_troubleshoot.reads import Answer, Device, NotHere, Reads, Unread
 from geecs_troubleshoot.settings import Experiment
 
@@ -58,6 +58,8 @@ LINE_TIME = re.compile(r"^\d{4}[-/]\d\d[-/]\d\d[ T][\d:.,]+Z?\s+")
 USUAL_IN = 3
 #: Kinds of line quoted in one finding.
 QUOTED = 3
+#: The faulty devices of one IOC whose own state is told.
+FAULTY = 3
 #: How long an IOC may take to start.
 STARTING = dt.timedelta(minutes=2)
 #: How long after a container was replaced the log of the one before is told.
@@ -511,6 +513,47 @@ async def ioc_devices(ctx: Context) -> list[Finding]:
     if not found and unread:
         raise Unread("; ".join(unread))
     return found or [Finding(check="devices_served", state="ok", text="The device registry lists no device on it")]  # fmt: skip
+
+
+async def ioc_faults(ctx: Context) -> list[Finding]:
+    """What the faulty devices of the IOC report, as a report on the device itself would say it."""
+    where, _, own = ctx.case.subject.name.partition("/")
+    if where == SHARED:
+        return []
+
+    async def told(exp: Experiment, name: str) -> list[Finding]:
+        try:
+            beat = (await ctx.reads.device(exp, name)).get("heartbeat")
+        except Unread:  # ``run`` says so
+            beat = None
+        if beat not in (None, "live"):  # the IOC's trouble, not the device's
+            return _behind(set(), beat)
+        subject = Subject(kind="device", name=name, experiment=exp.id)
+        one = Context(ctx.case.model_copy(update={"subject": subject}), exp, ctx.reads, ctx.now)  # fmt: skip
+        return await run(one, (device_state, device_message))
+
+    bad = []
+    for exp in ctx.reads.settings.experiments:
+        try:
+            registry = await ctx.reads.ioc_names(exp)
+            names = {n for n, ioc in registry.items() if (ioc or slug(n)) == own}
+            if not names:  # nor is its list waited for
+                continue
+            rows = (await ctx.reads.roster(exp)).rows
+        except Unread:  # ``ioc_devices`` says so
+            continue
+        bad += [(exp, r.name) for r in rows if r.bad and r.name in names]
+    found: list[Finding] = []
+    said = await asyncio.gather(*(told(exp, name) for exp, name in bad[:FAULTY]))
+    for (_, name), findings in zip(bad, said):
+        # what the heartbeat says is the IOC's, and once is enough
+        beats = {f.text.partition(": ")[2] for f in found if f.check == "heartbeat"}
+        found += [f.model_copy(update={"text": f"{name}: {f.text}"}) for f in findings if f.check != "heartbeat" or f.text not in beats]  # fmt: skip
+    if any(f.check != "heartbeat" for f in found) and (
+        more := [name for _, name in bad[FAULTY:]]
+    ):
+        found.append(Finding(check="device_state", state="problem", text=f"Not looked at here, but with a fault too: {named(more)}"))  # fmt: skip
+    return found
 
 
 async def judge_health(reads: Reads, title: str, url: str) -> Finding:
