@@ -86,7 +86,11 @@ class Desk:
     def _due(self, case: Case) -> bool:
         """Whether the case itself, or one of its restarts, is still to do."""
         own = case.entry_id is None and self._tried(case.refused, case.created_at)
-        return own or any(r.over and r.owed and self._tried(r.post_refused, r.at) for r in case.restarts)  # fmt: skip
+        return own or self.posting(case)
+
+    def posting(self, case: Case) -> bool:
+        """Whether an ended restart of the case is still to be posted."""
+        return any(r.over and r.owed and self._tried(r.post_refused, r.at) for r in case.restarts)  # fmt: skip
 
     def _begin(self, case: Case) -> None:
         if case.id in self._work:

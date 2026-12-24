@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import socketserver
+import subprocess
 import tempfile
 import threading
 import time
@@ -12,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from conftest import CAMERA, LOGBOOK, PUMP, ROOM, SCANNER, finished, report
+from geecs_web_theme.testing import node_available
 
 from geecs_troubleshoot import desk, doctor
 from geecs_troubleshoot.reads import Reads
@@ -312,3 +314,65 @@ def test_a_case_of_two_experiments_asks_the_scanner_of_the_one_that_has_the_ioc(
     id = opened(client)
     assert client.get(f"/api/cases/{id}/restart").json()["can"] is True
     assert Path(helper.path).is_socket()
+
+
+# ---- the page's script ----------------------------------------------------
+
+
+def shown(posting: bool, *restarts: dict) -> dict:
+    """A case as the server answers it."""
+    base = {"service": "cam", "by": "Ada", "at": "2030-01-01T10:00:00Z", "text": "", "looking": False, "after": [], "entry_id": None, "post_problem": "", "post_refused": False}  # fmt: skip
+    return {"status": "checked", "posting": posting, "restarts": [base | r for r in restarts]}  # fmt: skip
+
+
+def followed(*cases: dict, press: bool = False) -> list[dict]:
+    here = Path(__file__).parent
+    done = subprocess.run(["node", here / "restart_page.js", here.parent / "geecs_troubleshoot/static/restart.js"], input=json.dumps({"cases": cases, "press": press}), capture_output=True, text=True, timeout=20)  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+node = pytest.mark.skipif(not node_available(), reason="node is not installed")
+
+
+@node
+def test_the_page_follows_the_logbook_after_the_restart_ended():
+    steps = followed(
+        shown(False, {"state": "restarting"}),
+        shown(True, {"state": "done"}),
+        shown(True, {"state": "done", "post_problem": "the logbook did not answer"}),
+        shown(False, {"state": "done", "entry_id": "e1"}),
+    )
+    assert [s["waits"] for s in steps] == [[2000], [10000], [10000], []]
+    assert "did not answer" in steps[2]["rows"][1] and len(steps[3]["rows"]) == 1
+    assert [s["offers"] for s in steps] == [
+        0,
+        1,
+        1,
+        1,
+    ]  # the hosts are not asked at each read
+    assert [s["button"] for s in steps] == [False, True, True, True]
+
+
+@node
+@pytest.mark.parametrize("last", [{"state": "refused"}, {"state": "done", "post_problem": "422", "post_refused": True}])  # fmt: skip
+def test_the_page_stops_when_nothing_more_is_to_come(last):
+    """Nothing touched, or a day of refusals: the server says that it does not post."""
+    steps = followed(shown(False, {"state": "restarting"}), shown(False, last))
+    assert steps[-1]["waits"] == [] and steps[-1]["button"]
+
+
+@node
+def test_a_press_while_the_last_one_is_posted_leaves_one_round():
+    first = {"state": "done", "post_problem": "silent"}
+    steps = followed(shown(True, first), shown(True, first, {"state": "restarting"}), shown(False, first, {"state": "done"}), press=True)  # fmt: skip
+    assert steps[1]["waits"] == [2000] and not steps[1]["button"]
+    assert steps[-1]["waits"] == [] and steps[-1]["button"]
+
+
+def test_the_case_says_whether_its_restart_is_still_posted(facility, helper, page):
+    id = opened(page)
+    facility.logbook_down = True
+    press(page, id)
+    ended(page, id, posted=False)
+    assert page.get(f"/api/cases/{id}").json()["posting"]

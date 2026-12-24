@@ -71,15 +71,17 @@ class CaseOut(Case):
     title: str
     problem_title: str
     entry_url: str = ""
+    #: The logbook does not have one of its restarts yet, and is still tried.
+    posting: bool = False
 
 
-def _shown(settings: Settings, case: Case) -> CaseOut:
+def _shown(settings: Settings, desk: Desk, case: Case) -> CaseOut:
     """Add to a case what its page needs."""
     exp = next((e for e in settings.experiments if e.name == case.experiment), None)
     url = f"{exp.logbook_browser_url}/entry/{case.entry_id}" if exp and exp.logbook_browser_url and case.entry_id else ""  # fmt: skip
     rows = PROBLEMS[case.subject.kind]
     picked = rows[case.problem].title if case.problem in rows else case.problem
-    return CaseOut(**case.model_dump(), title=subject_title(case), problem_title=picked, entry_url=url)  # fmt: skip
+    return CaseOut(**case.model_dump(), title=subject_title(case), problem_title=picked, entry_url=url, posting=desk.posting(case))  # fmt: skip
 
 
 def _pages(app: FastAPI, templates: Jinja2Templates, store: Store) -> None:
@@ -151,14 +153,14 @@ def _api(app: FastAPI, settings: Settings, subjects: Subjects, desk: Desk, store
         case, new = desk.open(exp, body.subject, body.problem, scan, body.reporter)  # fmt: skip
         if not new:
             response.status_code = 200
-        return _shown(settings, case)
+        return _shown(settings, desk, case)
 
     @app.get("/api/cases/{id}")
     async def one(id: str) -> CaseOut:
         """The whole case."""
         if (case := store.get(id)) is None:
             raise HTTPException(404, f"no case {id}")
-        return _shown(settings, case)
+        return _shown(settings, desk, case)
 
 
 def _restarts(app: FastAPI, settings: Settings, desk: Desk, store: Store) -> None:  # fmt: skip
@@ -188,7 +190,7 @@ def _restarts(app: FastAPI, settings: Settings, desk: Desk, store: Store) -> Non
         """Restart it; the case's ``restarts`` say how it goes."""
         case, exp = known(id)
         try:
-            return _shown(settings, await desk.restart(exp, case, body.by))
+            return _shown(settings, desk, await desk.restart(exp, case, body.by))
         except NotHere as exc:
             raise HTTPException(404, str(exc)) from exc
         except (restart.NotNow, Unread) as exc:
