@@ -99,6 +99,10 @@ def test_answers_with_notes_stand_apart(answers, tmp_path):
     run(answers, "fuse", "r", "n", "y")
     run(answers, "r", "n", "y", notes=[note])
     assert trial.score(answers).count("1 judged") == 2
+    note.write_text("or the cable")
+    run(answers, "w", "n", "y", notes=[note])  # still one case, the latest counts
+    text = trial.score(answers)
+    assert text.count("1 judged") == 2 and "1 judged: 0 right" in text
     note.write_bytes(b"\xff\xfe\x00")
     with pytest.raises(ask.AskError):
         run(answers, notes=[note])

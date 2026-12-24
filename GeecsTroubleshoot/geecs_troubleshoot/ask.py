@@ -30,10 +30,12 @@ PRICES = {
 }
 MAX_TOKENS = 32000
 EFFORT = "high"
-#: The longest silence: a stream sends something every half minute.
-TIMEOUT_S = 120.0
+#: The longest silence. A stream is never silent this long, but a gateway may hold it back until the answer is whole.
+TIMEOUT_S = 600.0
 #: The source's lines sent with one finding.
 LINES = 60
+#: Raised with the layout of ``question``, which ``version`` cannot see.
+LAYOUT = 1
 
 #: What the model may tell an operator to do. None changes anything by itself, and "restart the IOC" is not here: it has not helped, and has hidden the cause.
 STEPS = {
@@ -162,12 +164,20 @@ def question(case: dict[str, Any], notes: str = "") -> str:
 
 def version() -> str:
     """What every question has in common, as a short word: two answers compare only under one."""
-    common = [SYSTEM, Reading.model_json_schema(), STEPS, EFFORT, MAX_TOKENS, LINES]
+    common = [
+        SYSTEM,
+        Reading.model_json_schema(),
+        STEPS,
+        EFFORT,
+        MAX_TOKENS,
+        LINES,
+        LAYOUT,
+    ]
     return hashlib.sha256(json.dumps(common, sort_keys=True).encode()).hexdigest()[:8]
 
 
 def read(access: Access, model: str, asked: str, http: Any = None) -> Reply:
-    """One call, no tools, no redirect followed; streamed, so a slow answer is not cut off and paid for again. ``http`` is the tests' seam."""
+    """One call, no tools, no redirect followed; streamed and never sent twice, so a slow answer is not paid for again. ``http`` is the tests' seam."""
     try:
         import anthropic  # a second to import, and the service has no use for it
     except ImportError as exc:
@@ -177,7 +187,7 @@ def read(access: Access, model: str, asked: str, http: Any = None) -> Reply:
     schema = {"type": "json_schema", "schema": anthropic.transform_schema(Reading)}
     try:
         # the key is named here, so that another service's in the environment is not sent (pinned)
-        client = anthropic.Anthropic(base_url=access.url, auth_token=access.key, timeout=TIMEOUT_S, http_client=http)  # fmt: skip
+        client = anthropic.Anthropic(base_url=access.url, auth_token=access.key, timeout=TIMEOUT_S, max_retries=0, http_client=http)  # fmt: skip
         with client.messages.stream(
             model=model,
             max_tokens=MAX_TOKENS,
@@ -193,9 +203,10 @@ def read(access: Access, model: str, asked: str, http: Any = None) -> Reply:
         text = next((b.text for b in reversed(reply.content) if b.type == "text"), "")
     except anthropic.APIStatusError as exc:
         raise AskError(f"{access.url} answered {exc.status_code}: {exc.message}") from exc  # fmt: skip
-    except (
-        Exception
-    ) as exc:  # a sign-in page, a broken stream: the other models are still asked
+    except AssertionError as exc:  # the client's own, when no event came
+        raise AskError(f"{access.url} did not stream its answer") from exc
+    except Exception as exc:
+        # a sign-in page, a broken stream: the other models are still asked
         raise AskError(f"{access.url} gave no answer of a Claude model ({type(exc).__name__}: {exc})") from exc  # fmt: skip
     if reply.stop_reason != "end_turn":
         raise AskError(f"the model stopped early ({reply.stop_reason})", tokens=tokens, text=text)  # fmt: skip

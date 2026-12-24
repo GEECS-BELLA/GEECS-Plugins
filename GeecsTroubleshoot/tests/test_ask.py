@@ -99,7 +99,9 @@ def test_a_redirect_is_not_followed():
 
 @pytest.mark.parametrize("model, says, kept", [
     (Model(instead=httpx2.Response(400, json={"type": "error", "error": {"type": "invalid_request_error", "message": "no such model"}})), "answered 400", set()),
-    (Model(instead=httpx2.Response(200, html="<html>sign in</html>")), "gave no answer of a Claude model", set()),
+    (Model(instead=httpx2.Response(200, html="<html>sign in</html>")), "did not stream its answer", set()),
+    (Model(instead=httpx2.Response(200, json={"type": "message"})), "did not stream its answer", set()),
+    (Model(instead=httpx2.Response(529, json={"type": "error", "error": {"type": "overloaded_error", "message": "busy"}})), "answered 529", set()),
     (Model(stop="refusal"), "stopped early (refusal)", {"tokens", "text"}),
     (Model(said={"cause": "x"}), "not in the form", {"tokens", "text"}),
 ])  # fmt: skip
@@ -107,6 +109,7 @@ def test_no_answer_says_why_and_keeps_what_was_paid_for(model, says, kept):
     with pytest.raises(ask.AskError) as failed:
         ask.read(ACCESS, "m", "x", model.http())
     assert says in str(failed.value) and set(failed.value.kept) == kept
+    assert len(model.asked) == 1  # never sent twice
 
 
 @pytest.mark.parametrize("change, confidence, step", [

@@ -171,11 +171,14 @@ def _line(name: str, rows: list[Row], answers: Answers) -> str:
     """One model's results under one version of the question."""
     had = {r["case"] for r in rows if "reading" in r}
     failed = {r["case"] for r in rows if "error" in r} - had
-    fair, late = [], 0
+    # the latest judged answer of a case: asked again with other notes, it is still one case
+    latest = {}
     for row in (r for r in rows if "reading" in r):
-        judged, cause = answers.verdict(row), answers.cause(row["case"])
-        if not judged or not judged.get("verdict"):
-            continue
+        if (judged := answers.verdict(row)) and judged.get("verdict"):
+            latest[row["case"]] = (row, judged)
+    fair, late = [], 0
+    for row, judged in latest.values():
+        cause = answers.cause(row["case"])
         if cause and cause.get("after_an_answer"):
             late += 1
         else:

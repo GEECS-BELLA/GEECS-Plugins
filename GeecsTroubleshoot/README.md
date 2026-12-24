@@ -77,7 +77,7 @@ Claude model and shows its reading. It runs on the maintainer's own machine
 with their own key (a development install has what it needs, else the extra
 `ask`); the service holds no key and no page shows the answer. It asks for the
 real cause first, so the answer cannot colour it. `--model` (once or more)
-picks others, judged without their names; `--notes FILE` adds what is known of
+picks others, judged without their names (so name them all the first time); `--notes FILE` adds what is known of
 the device. A model answers a case once: the same command again judges what is
 not judged yet, and asks for a cause that was not known. `geecs-troubleshoot
 score` adds it up.
