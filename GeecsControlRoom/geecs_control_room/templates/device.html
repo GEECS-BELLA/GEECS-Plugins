@@ -81,6 +81,7 @@
       <span class="dim">{{ family.template if family else device.family }} · {{ kind }}</span>
       <span class="chip lg" id="device-state" data-state="{{ kit_state.get(device.state, 'unknown') }}">{{ device.state or "unknown" }}</span>
       <span class="dim" id="heartbeat">heartbeat {{ device.heartbeat or "—" }}</span>
+      {% if restart %}<a class="btn sm" href="{{ restart }}" target="_blank" rel="noopener">Restart its IOC</a>{% endif %}
       {% block header_tools %}{% endblock %}
     </header>
     {% block kind_component %}{% set axes = (tables[1:] if shared else tables) | map("first") | list %}

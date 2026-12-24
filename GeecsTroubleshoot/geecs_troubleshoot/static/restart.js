@@ -1,8 +1,10 @@
-/* The restart of a case's IOC: offered when the case is checked and the server says it can be, followed to its end. */
+/* The restart of a case's IOC: offered when the case is checked and the server says it can be, followed to its end.
+   On a page of an IOC with no case (restart.html) it is offered at once, and a press goes to the case it opened. */
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const root = document.body.dataset.root, url = `${root}/api/cases/${encodeURIComponent($("case").dataset.id)}`;
+  const root = document.body.dataset.root, of = $("case").dataset, url = `${root}/api/cases/${encodeURIComponent(of.id)}`;
+  const press = of.id ? `${url}/restart` : `${root}/api/restart/${encodeURIComponent(of.host)}/${encodeURIComponent(of.service)}`;
   const SAYS = {
     restarting: ["running", "restarting", "Stopping it, waiting 20 seconds, and starting it again"],
     done: ["ok", "restarted"], no_camera: ["failed", "camera refused"], not_ready: ["degraded", "slow to start"], failed: ["failed", "failed"], refused: ["unknown", "not restarted"], unknown: ["unknown", "no answer"],
@@ -40,21 +42,27 @@
 
   async function offer() {
     $("restart-row").hidden = $("restart-why").hidden = true;
-    let o;
+    if (!of.id) { // nothing else is on the page meanwhile, and a host may take a while
+      $("restart").hidden = $("restart-why").hidden = false;
+      $("restart-why").textContent = "Asking its host whether it may be restarted now";
+    }
+    let o = null;
     try {
-      const got = await fetch(`${url}/restart`);
-      if (!got.ok) return;
-      o = await got.json();
-    } catch (e) { return; }
-    if (!o.shown) return;
+      const got = await fetch(press);
+      if (got.ok) o = await got.json();
+    } catch (e) { /* as no answer */ }
+    if (!of.id) o = o ? { ...o, shown: true } : { shown: true, why: "Troubleshoot did not answer; reload this page" }; // nothing else is here to see
+    if (!o || !o.shown) return;
     $("restart").hidden = false;
-    $("restart-why").hidden = o.can;
+    $("restart-why").hidden = !!o.can;
     $("restart-row").hidden = !o.can;
     if (!o.can) { $("restart-why").textContent = `It is not restarted from here: ${o.why}`; return; }
     $("restart-open").textContent = `Restart ${o.service}`;
     $("restart-note").textContent = "No scan is running.";
     $("restart-title").textContent = `Restart ${o.service} on ${o.host}?`;
     $("restart-stops").textContent = `${o.stops} The logbook gets your name and what came of it.`;
+    $("restart-first").textContent = o.first || "";
+    $("restart-first").hidden = !o.first;
   }
 
   /** Read on until every restart is over and in the logbook. `was`: one went on at the last read. */
@@ -83,7 +91,7 @@
     next(c, true);
   }
   document.addEventListener("case", (ev) => drawn(ev.detail));
-  drawn(window.TroubleshootCase);
+  if (of.id) drawn(window.TroubleshootCase); else offer();
   $("restart-open").addEventListener("click", () => {
     $("restart-refused").hidden = true;
     $("restart-by").value = window.GeecsOperator ? window.GeecsOperator.get() : "";
@@ -95,10 +103,11 @@
     if (!by || go.disabled) return;
     if (window.GeecsOperator) window.GeecsOperator.set(by);
     go.disabled = true;
-    let why = "";
+    let why = "", opened = null;
     try {
-      const sent = await fetch(`${url}/restart`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ by }) });
-      if (!sent.ok) { const said = (await sent.json()).detail; why = typeof said === "string" ? said : "It was refused"; }
+      const sent = await fetch(press, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ by }) });
+      opened = await sent.json();
+      if (!sent.ok) { const said = opened.detail; why = typeof said === "string" ? said : "It was refused"; }
     } catch (e) {
       why = "Troubleshoot did not answer. It may have been restarted: reload this page to see.";
     }
@@ -106,6 +115,7 @@
     $("restart-refused").textContent = why;
     $("restart-refused").hidden = !why;
     if (why) return;
+    if (!of.id) { location.href = `${root}/cases/${encodeURIComponent(opened.id)}`; return; }
     window.GeecsKit.confirm($("restart-ask")).close();
     $("restart-row").hidden = true;
     follow(true);

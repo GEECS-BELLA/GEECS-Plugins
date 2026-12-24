@@ -1362,6 +1362,7 @@ security.
 | `GEECS_CONTROL_ROOM_HOME_FILE` | the facility's home file (`README.md`, "The home file"), read at start; unset: the home shows this experiment alone |
 | `GEECS_CONTROL_ROOM_SCANNER_URL` | the scanner as this process reaches it (the run on the home); unset: no run state |
 | `GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL` | the scanner link as the browser reaches it; unset: the above |
+| `GEECS_CONTROL_ROOM_TROUBLESHOOT_URL` | Troubleshoot as the browser reaches it, for the Restart links (`README.md`, "The Systems page"); unset: none |
 | `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL`, `_TRANSPORT_URL` | the home's links (browser URLs); unset: a disabled entry. The config editor's is the configurator's home: its entry opens on this experiment, and the operator screens' Edit the list and a screen's Edit screen open `home.yaml` and the screen's file there (`Settings.editor_url`: links only, never its API from this process; the camera panels page's browser loads its `embed.js` and saves through it, which runs on this origin and so is trusted as the setting is) |
 
 ## Testing

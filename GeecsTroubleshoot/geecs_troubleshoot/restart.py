@@ -108,14 +108,15 @@ async def ask(socket: Path, do: Literal["check", "restart"], ioc: Target) -> tup
     return said["result"], str(said.get("text") or "")[:300]
 
 
-async def may(reads: Reads, ioc: Target) -> None:
-    """Refuse unless the host says it may be restarted and no scan runs."""
+async def may(reads: Reads, ioc: Target) -> str:
+    """Refuse unless the host says it may be restarted and no scan runs; what the host says to know first."""
     socket = reads.settings.restart_socket
     assert socket is not None  # the desk had it
     result, text = await ask(socket, "check", ioc)
     if result != "can":
         raise NotNow(text)
     await no_scan(reads, ioc)
+    return text
 
 
 def stops(ioc: Target) -> str:

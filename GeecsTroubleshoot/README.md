@@ -85,6 +85,12 @@ experiment without a scanner address gets no restart). The page then
 looks whether the fault is gone, and the logbook gets who pressed and what came
 of it. Without the setting no case offers one.
 
+`<this page>/restart/<host>/<IOC>` is the same button with no report: any page
+may link there. A press opens a case that holds the restart and nothing else,
+and only the restart is posted. The Control Room links there from its Systems
+page and from a native device's page once `GEECS_CONTROL_ROOM_TROUBLESHOOT_URL`
+is set.
+
 This service has no key to a host and starts no program: it asks the
 facility's own helper on that local socket, which decides what may be
 restarted. One JSON line each way:
@@ -94,13 +100,15 @@ restarted. One JSON line each way:
 {"result": "...", "text": "<a sentence for the person>"}
 ```
 
-`check` changes nothing and answers `can` or `refused`. `restart` answers when
+`check` changes nothing and answers `can` or `refused`; the text of `can` is
+what the person should know before the press ("only when the stage stands
+still"), or empty, and the confirmation shows it. `restart` answers when
 it is over: `done`, `no_camera` (started, and its camera refused it),
 `not_ready` (started, and slow), `failed`, `refused`
 (nothing was touched) or `unknown` (it may have happened). HTU's helper is
 geecs-epics' Ansible role `ioc_restart`: it runs on the services box as an
-account of its own, whose key can only restart IOCs of the kinds listed on
-each host. Another facility applies the same role with its own camera image
+account of its own, whose key can only restart the IOCs that are in service on
+each host. Another facility applies the same role with its own sentences
 and web services' group (the role's defaults name both), or writes one that answers
 these two questions.
 

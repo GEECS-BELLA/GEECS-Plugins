@@ -34,7 +34,7 @@ class Store:
 
     def save(self, case: Case) -> None:
         """Write the case; it stays ``open`` until it is checked and posted, its restarts too."""
-        unfinished = case.status == "checking" or case.entry_id is None or any(r.owed or not r.over for r in case.restarts)  # fmt: skip
+        unfinished = case.status == "checking" or case.owed or any(r.owed or not r.over for r in case.restarts)  # fmt: skip
         row = (case.id, self.key(case), case.created_at.astimezone(dt.timezone.utc).isoformat(), int(unfinished), case.model_dump_json())  # fmt: skip
         with self._db:
             self._db.execute("INSERT OR REPLACE INTO cases VALUES (?, ?, ?, ?, ?)", row)

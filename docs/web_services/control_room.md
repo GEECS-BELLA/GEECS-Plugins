@@ -71,7 +71,9 @@ address) is drawn disabled with the reason.
 Every IOC host, and whether what should run there does: what is stopped,
 restarting or running without being listed, and what has changes waiting for
 a deploy. Shown where the facility runs a check that writes the status. A
-status more than five minutes old is shown as old.
+status more than five minutes old is shown as old. **Restart** beside a running
+service opens Troubleshoot's page that restarts it, which asks first; it is there
+where the site says where Troubleshoot is.
 
 ### The state words
 

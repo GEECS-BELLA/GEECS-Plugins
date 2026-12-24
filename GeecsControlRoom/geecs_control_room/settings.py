@@ -45,6 +45,8 @@ class Settings:
     #: The launcher's links as the browser reaches them, by ``HomeLink`` word; empty: not configured.
     links: Mapping[str, str] = field(default_factory=dict)
 
+    #: Troubleshoot as the browser reaches it (its ``/restart/<host>/<IOC>``); empty: no page offers a restart.
+    troubleshoot_url: str = ""
     frame_relays: Mapping[str, str] = field(default_factory=dict)
     #: The facility's home file (``home_site``); none: the home shows this experiment alone.
     home_file: Path | None = None
@@ -120,6 +122,7 @@ class Settings:
             port=int(port),
             scanner_url=env.get(_P + "SCANNER_URL", "").strip().rstrip("/"),
             links=links,
+            troubleshoot_url=env.get(_P + "TROUBLESHOOT_URL", "").strip().rstrip("/"),
             frame_relays=frame_relays,
             home_file=Path(home)
             if (home := env.get(_P + "HOME_FILE", "").strip())

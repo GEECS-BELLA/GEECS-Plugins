@@ -3,7 +3,7 @@
 When something is wrong and you do not know why, open Troubleshoot. You pick
 from lists, checks run by themselves, and the result is posted to the
 operations logbook for whoever looks at it next. The checks only read. The one
-thing you can change from here is to restart a camera's IOC, on a case's page.
+thing you can change from here is to restart an IOC.
 
 ## Report a problem
 
@@ -45,20 +45,24 @@ already there.
 
 ## Restart the IOC
 
-A case about a camera, or a camera's IOC, may offer **Restart** below the
-checks. Try it when the camera stopped by itself (a cable or network blip, for
-one) and the checks show its IOC running without it.
+A case about an IOC, or a device that has one, may offer **Restart** below the
+checks. Try it when the device stopped by itself (a cable or network blip, for
+one) and the checks show its IOC running without it. You do not need a report:
+the Control Room's Systems tab has a **Restart** beside each running service, and
+a native device's page has **Restart its IOC**. Both open the same button here.
 
-1. Press **Restart**, read what it stops, check your name and confirm.
+1. Press **Restart**, read what it stops and what to know first (a stage must
+   stand still, for one), check your name and confirm.
 2. Wait about a minute. The page says when the IOC is up and whether the fault
    is gone.
 
-It is not offered while a scan is running, for a kind of IOC that is not
-cleared for it, or within two minutes of the last start; the page says which.
+It is not offered while a scan is running, for a program that is not an IOC in
+service, or within two minutes of the last start; the page says which. Nothing
+checks that a stage stands still: that is yours to look at.
 **Camera refused** means another session still holds the camera: restart once
-more after two minutes, then power-cycle the camera. **No answer** means it may or may not have been restarted: look at the camera
+more after two minutes, then power-cycle the camera. **No answer** means it may or may not have been restarted: look at the device
 before you press again. If the fault is still there after one restart, a second
-seldom helps. A scan started within seconds of the press can lose the camera. Each restart is posted to the logbook with your name.
+seldom helps. A scan started within seconds of the press can lose the device. Each restart is posted to the logbook with your name.
 
 Setting it up at a facility:
 [GeecsTroubleshoot's README](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsTroubleshoot/README.md#a-new-facility).

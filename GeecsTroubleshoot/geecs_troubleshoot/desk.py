@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable
 from typing import Optional
 
 from geecs_troubleshoot import checks
-from geecs_troubleshoot.models import Case, Finding, Restart, Subject
+from geecs_troubleshoot.models import ONLY_RESTART, Case, Finding, Restart, Subject
 from geecs_troubleshoot.paths import AFTER, checks_for
 from geecs_troubleshoot.post import Logbook, NotPosted
 from geecs_troubleshoot.reads import NotHere, Reads
@@ -85,7 +85,7 @@ class Desk:
 
     def _due(self, case: Case) -> bool:
         """Whether the case itself, or one of its restarts, is still to do."""
-        own = case.entry_id is None and self._tried(case.refused, case.created_at)
+        own = case.owed and self._tried(case.refused, case.created_at)
         return own or self.posting(case)
 
     def posting(self, case: Case) -> bool:
@@ -114,7 +114,7 @@ class Desk:
             found = await checks.run(context, checks_for(case.subject.kind, case.problem))  # fmt: skip
             case = self._change(case.id, findings=found, status="checked")
         url = self._reads.settings.browser_url
-        if case.entry_id is None and self._tried(case.refused, case.created_at):
+        if case.owed and self._tried(case.refused, case.created_at):
             entry, why, refused = await self._posted(case.id, self._logbook.post(exp, case, url))  # fmt: skip
             case = self._change(case.id, entry_id=entry, post_problem=why, refused=refused)  # fmt: skip
         for n, r in enumerate(case.restarts):
@@ -149,15 +149,19 @@ class Desk:
 
     # ---- a restart of its IOC ------------------------------------------------
 
-    async def offer(self, case: Case) -> Target:
-        """The case's IOC, if it may be restarted now; ``NotHere``: there is nothing to offer."""
+    def unreported(self, ioc: str, by: str = "") -> Case:
+        """A case that is only a restart of ``<host>/<service>``: nothing reported, checked or saved."""
+        return Case(id=secrets.token_hex(5), subject=Subject(kind="ioc", name=ioc), problem=ONLY_RESTART, experiment="", reporter=by, created_at=self._now(), status="checked")  # fmt: skip
+
+    async def offer(self, case: Case) -> tuple[Target, str]:
+        """The case's IOC, if it may be restarted now, and what to know first; ``NotHere``: there is nothing to offer."""
         if self._reads.settings.restart_socket is None:
             raise NotHere("no restart helper is set here")
         ioc = await target(self._reads, case)
         self._free(ioc)  # before the host is asked, which sees it stopped
-        await may(self._reads, ioc)
+        first = await may(self._reads, ioc)
         self._free(ioc)
-        return ioc
+        return ioc, first
 
     def _free(self, ioc: Target) -> None:
         if ioc in self._restarting:
@@ -165,11 +169,21 @@ class Desk:
 
     async def restart(self, exp: Experiment, case: Case, by: str) -> Case:
         """Begin a restart of the case's IOC, if it may be now (``offer``'s refusals)."""
-        ioc = await self.offer(case)
-        # no await from here to the save: two clicks make one restart
-        case = self._store.get(case.id) or case
+        ioc, _ = await self.offer(case)
+        return self._press(exp, self._store.get(case.id) or case, ioc, by)
+
+    async def restart_alone(self, name: str, by: str) -> Case:
+        """Begin a restart of ``<host>/<service>`` that no report asked for: its case holds the restart and nothing else."""
+        case = self.unreported(name, by)
+        ioc, _ = await self.offer(case)
+        exp = ioc.experiments[0]  # whose logbook gets it
+        return self._press(exp, case.model_copy(update={"experiment": exp.name}), ioc, by)  # fmt: skip
+
+    def _press(self, exp: Experiment, case: Case, ioc: Target, by: str) -> Case:
+        """Save the restart and start it. No await since the offer: two clicks make one restart."""
         new = Restart(by=by, at=self._now(), host=ioc.host, service=ioc.service)
-        case = self._change(case.id, restarts=[*case.restarts, new])
+        case = case.model_copy(update={"restarts": [*case.restarts, new]})
+        self._store.save(case)
         n = len(case.restarts) - 1
         task = self._restarting[ioc] = asyncio.create_task(self._restart(exp, case, n, ioc))  # fmt: skip
 

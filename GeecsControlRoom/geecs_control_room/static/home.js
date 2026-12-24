@@ -107,9 +107,11 @@
   const SERVICE = { running: "running", restarting: "keeps restarting", stopped: "should be running, and is not", bench: "running, on the bench", unlisted: "running, but not from its host file", dormant: "off on purpose" };
   // an IOC is named after its device: U_S1H runs as u-s1h
   const pageOf = (ioc) => { const d = state.experiments.flatMap((e) => e.devices.rows || []).find((r) => r.url && r.name.toLowerCase().replaceAll("_", "-") === ioc); return d ? out(d.url, esc(ioc)) : esc(ioc); };
-  const service = (s) => `<li data-find="${esc(`${s.name} ${s.state}`.toLowerCase())}" title="${esc(`${s.name}: ${SERVICE[s.state] || s.state}${s.since ? `, since ${clock(s.since)}` : ""}${s.behind ? ". Has changes waiting for a deploy" : ""}`)}">${dot(s.kit)}<span>${pageOf(s.name)}</span>${s.state === "running" ? "" : `<small>${esc(s.state)}</small>`}</li>`;
+  // Troubleshoot asks before it restarts, and the IOC's host may still refuse
+  const restart = (host, s) => (state.troubleshoot && (s.state === "running" || s.state === "restarting") ? `<a class="again" href="${esc(`${state.troubleshoot}/restart/${encodeURIComponent(host)}/${encodeURIComponent(s.name)}`)}" target="_blank" rel="noopener" aria-label="Restart ${esc(s.name)}">Restart</a>` : "");
+  const service = (host, s) => `<li data-find="${esc(`${s.name} ${s.state}`.toLowerCase())}" title="${esc(`${s.name}: ${SERVICE[s.state] || s.state}${s.since ? `, since ${clock(s.since)}` : ""}${s.behind ? ". Has changes waiting for a deploy" : ""}`)}">${dot(s.kit)}<span>${pageOf(s.name)}</span>${s.state === "running" ? "" : `<small>${esc(s.state)}</small>`}${restart(host, s)}</li>`;
   function host(h) {
-    const body = h.ok ? `<ul class="iocs">${h.services.map(service).join("")}</ul>` : `<div class="body dim">Not read: ${esc(h.error)}</div>`;
+    const body = h.ok ? `<ul class="iocs">${h.services.map((s) => service(h.host, s)).join("")}</ul>` : `<div class="body dim">Not read: ${esc(h.error)}</div>`;
     return `<section class="panel host"><header><h2>${esc(h.host)}</h2>${chip(h.kit, h.ok ? `${h.running} of ${h.wanted}` : "not read")}</header>${body}</section>`;
   }
   function systems() {
@@ -117,7 +119,7 @@
     if (s.state !== "ok") return head("Systems", "") + `<div class="state" data-state="empty"><div class="t">No IOC status to show</div><div class="m">${esc(s.detail || "")}</div></div>`;
     const old = s.stale ? `<div class="banner" data-state="stale" role="status">The check that reads the hosts last ran at ${esc(clock(s.checked))}. This is what it saw then.</div>` : s.wanted_old ? `<div class="banner" data-state="stale" role="status">${s.wanted_at ? `The list of what should run was last fetched at ${esc(clock(s.wanted_at))}` : "When the list of what should run was last fetched is not known"}. Something added since is not checked.</div>` : "";
     const items = s.unread.map((n) => `<li>${dot(s.stale ? "unknown" : "failed")}<b>${esc(n)}</b><span class="dim">not read</span><small>${esc(s.hosts.find((h) => h.host === n).error)}</small></li>`)
-      .concat(s.attention.map((a) => `<li>${dot(a.kit)}<b>${pageOf(a.name)}</b><span class="dim">${esc(a.state)}</span><small>${esc(a.host)}: ${esc(SERVICE[a.state] || a.state)}${a.since ? `, since ${esc(clock(a.since))}` : ""}</small></li>`));
+      .concat(s.attention.map((a) => `<li>${dot(a.kit)}<b>${pageOf(a.name)}</b><span class="dim">${esc(a.state)}</span><small>${esc(a.host)}: ${esc(SERVICE[a.state] || a.state)}${a.since ? `, since ${esc(clock(a.since))}` : ""} ${restart(a.host, a)}</small></li>`));
     const bad = items.length ? panel("Needs attention", `<ul class="att">${items.join("")}</ul>`, chip(s.worst, items.length)) : "";
     return head("Systems", `${upOf(s)} on ${plural(s.hosts.length, "host")}. Checked at ${clock(s.checked)}.${s.behind ? ` ${s.behind} have changes waiting for a deploy.` : ""}${s.behind_unknown ? ` For ${s.behind_unknown} that is not known.` : ""}`) + old + bad +
       '<input id="filter" class="filter" type="search" placeholder="Filter by service or state" aria-label="Filter services">' +

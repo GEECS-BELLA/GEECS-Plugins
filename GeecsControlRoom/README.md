@@ -54,6 +54,12 @@ box (BELLA's is the IOC status script in its private facility repo).
 
 Other fields are ignored.
 
+With `GEECS_CONTROL_ROOM_TROUBLESHOOT_URL` set, each service that runs has a
+**Restart** link to Troubleshoot's page for it, and so has a native device's
+page, where one host runs its IOC (the registry's `ioc`, else the service named
+after the device). This page restarts nothing and does not know which services
+are IOCs: that page asks the host, which refuses the others.
+
 ## Running it off the box
 
 A local copy pointed at the services box's Canopy (to preview a page before a

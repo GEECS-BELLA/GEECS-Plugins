@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -103,7 +104,11 @@ def create_app(
     app.include_router(maps.router(maps.Maps(camera)))
     app.include_router(samples.router(samples.Samples(camera)))
     app.include_router(trends.router(vole))
-    app.include_router(device_pages.router(settings))
+    app.include_router(
+        device_pages.router(
+            settings, partial(home.restart_page, settings, site, sources)
+        )
+    )
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

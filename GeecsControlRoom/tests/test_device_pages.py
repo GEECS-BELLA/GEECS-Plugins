@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from dataclasses import replace
@@ -122,6 +123,19 @@ def test_a_device_draws_its_resolved_roles_by_level(settings: Settings, folder: 
     )  # the panel entry omits and relabels
     assert "<td>Shutter</td>" in r.text and '<details class="disc"><summary>Expert' in r.text  # fmt: skip
     assert 'data-current="Cam2"' in r.text  # the switcher
+
+
+def test_a_native_devices_page_links_to_the_restart_of_its_ioc(settings: Settings, folder: Path, tmp_path: Path) -> None:  # fmt: skip
+    service = {"name": "cam2", "state": "running", "since": None, "behind": None}
+    status = {"checked": "2026-12-24T10:00:00+00:00", "hosts": [{"host": "one", "ok": True, "error": None, "services": [service]}]}  # fmt: skip
+    (tmp_path / "iocs.json").write_text(json.dumps(status))
+    (tmp_path / "home.yaml").write_text(json.dumps({"facility": "Lab", "experiments": [{"id": "x", "title": "X"}], "server_ioc_status_file": str(tmp_path / "iocs.json")}))  # fmt: skip
+    known = replace(settings, home_file=tmp_path / "home.yaml", troubleshoot_url="https://door/fix")  # fmt: skip
+    with _room(known) as c:
+        assert 'href="https://door/fix/restart/one/cam2"' in c.get("/device/camera/Cam2").text  # fmt: skip
+        assert "Restart its IOC" not in c.get("/device/settables/U_DB").text
+    with _room(settings) as c:
+        assert "Restart its IOC" not in c.get("/device/camera/Cam2").text
 
 
 def test_a_per_axis_device_has_a_table_per_axis(settings: Settings, folder: Path) -> None:  # fmt: skip

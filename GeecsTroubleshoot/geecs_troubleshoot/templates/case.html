@@ -4,10 +4,10 @@
 {% block body %}
 <main class="shell solo"><div class="pane">
   {% if found %}
-  <section class="panel" id="case" data-id="{{ id }}" aria-live="polite">
+  {% block about %}<section class="panel" id="case" data-id="{{ id }}" aria-live="polite">
     <header><span class="eyebrow" id="who"></span><span class="chip" id="state" data-state="running">checking</span></header>
     <div class="body"><h2 id="title"></h2><p class="dim" id="picked"></p><ul class="findings" id="findings"></ul><p id="posted"></p></div>
-  </section>
+  </section>{% endblock %}
   <section class="panel" id="restart" aria-live="polite" hidden>
     <header><span class="eyebrow">Restart its IOC</span></header>
     <div class="body">
@@ -19,6 +19,7 @@
   <dialog id="restart-ask" aria-labelledby="restart-title"><form class="body" id="restart-form">
     <h4 id="restart-title"></h4>
     <p id="restart-stops"></p>
+    <div class="banner" id="restart-first" data-state="stale" hidden></div>
     <div class="field"><label for="restart-by">Your name</label><input id="restart-by" autocomplete="name" maxlength="120" required></div>
     <div class="banner" id="restart-refused" data-state="error" role="alert" hidden></div>
     <div class="row"><button class="btn primary" id="restart-go">Restart it</button><button class="btn" type="button" data-dialog-close>Cancel</button></div>

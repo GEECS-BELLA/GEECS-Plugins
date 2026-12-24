@@ -1,0 +1,5 @@
+{# The restart of one IOC with no report: a case page's panel and dialog, and restart.js, which goes to the case that a press opens. #}
+{% extends "case.html" %}
+{% block title %}Restart {{ service }}{% endblock %}
+{% block about %}<h1 id="case" data-host="{{ host }}" data-service="{{ service }}">{{ service }} on {{ host }}</h1>{% endblock %}
+{% block scripts %}<script src="{{ root }}/static/restart.js" defer></script>{% endblock %}

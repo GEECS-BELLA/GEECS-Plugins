@@ -23,7 +23,7 @@ family not yet given a panel are complete with no template of their own.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Collection
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from typing import Any, Optional
 from urllib.parse import quote
@@ -578,8 +578,8 @@ async def grenouille_extras(settings: Settings, module: ModuleClient, kind: str,
     return {"cameras": [{"view": v, "word": w, **d} for (v, w, _), d in zip(named, drawn)]}  # fmt: skip
 
 
-def router(settings: Settings) -> APIRouter:
-    """The picker, its roster read, and the device page."""
+def router(settings: Settings, restart_page: Callable[[str], Awaitable[str]]) -> APIRouter:  # fmt: skip
+    """The picker, its roster read, and the device page; ``restart_page`` gives the address where a device's IOC is restarted, or ""."""
     r = APIRouter()
 
     def page(request: Request, status: int, **context: Any) -> Any:
@@ -628,6 +628,7 @@ def router(settings: Settings) -> APIRouter:
         status, context = await resolve(module, kind, name)
         body = context.get("device")
         extras = loop_extras(settings, kind, name, body) | await haso_extras(settings, module, kind, name, body) | await grenouille_extras(settings, module, kind, name, body)  # fmt: skip
-        return page(request, status, **view, **context, **extras)
+        restart = await restart_page(name) if body else ""
+        return page(request, status, restart=restart, **view, **context, **extras)
 
     return r

@@ -23,7 +23,9 @@ small: a subject, a problem, a list of checks.
   the one exception over HTTP, and it only creates entries. No check runs a command,
   opens a PV or touches a device's own port: ask the service that already
   watches it.
-- **One act: restarting a case's IOC**, when a person presses. Only
+- **One act: restarting an IOC**, when a person presses, on a case or on its
+  own (`/restart/<host>/<IOC>`: `ONLY_RESTART`, a case with no report, whose
+  own post is never owed). Only
   `restart.py` asks for it, on the helper's local socket; the page never
   decides what may be restarted (the IOC's host does), and never restarts
   while a scan runs or while no scanner says that none does. An outcome nobody

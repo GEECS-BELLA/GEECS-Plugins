@@ -8,6 +8,8 @@ from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 Kind = Literal["device", "ioc", "scanner"]
+#: The ``problem`` of a case that nobody reported: a restart pressed on its own.
+ONLY_RESTART = "restart"
 
 
 class Subject(BaseModel):
@@ -91,3 +93,8 @@ class Case(BaseModel):
     #: The logbook answered and would not take it: tried for a day; a silent logbook, until it answers.
     refused: bool = False
     restarts: list[Restart] = []
+
+    @property
+    def owed(self) -> bool:
+        """Whether the logbook is still to get the report; a restart pressed on its own has none."""
+        return self.entry_id is None and self.problem != ONLY_RESTART

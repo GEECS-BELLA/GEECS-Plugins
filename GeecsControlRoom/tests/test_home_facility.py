@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from geecs_control_room import home_sources as sources
 from geecs_control_room.app import create_app
+from geecs_control_room.home import restart_page
 from geecs_control_room.home_site import Site, SiteError, load_site, own_id
 from geecs_control_room.home_sources import Sources
 from geecs_control_room.module_client import ModuleClient
@@ -76,7 +77,7 @@ SITE = {
 }  # fmt: skip
 
 
-def room(tmp: Path, site: dict, client: httpx.AsyncClient | None = None) -> TestClient:
+def room(tmp: Path, site: dict, client: httpx.AsyncClient | None = None, **more: str) -> TestClient:  # fmt: skip
     """A Control Room serving the experiment ``Own`` of ``site``, its own module silent."""
 
     def down(_: httpx.Request) -> httpx.Response:
@@ -84,7 +85,7 @@ def room(tmp: Path, site: dict, client: httpx.AsyncClient | None = None) -> Test
 
     path = tmp / "home-site.yaml"
     path.write_text(json.dumps(site | {"experiments": [*site["experiments"], {"id": "own", "title": "Own"}]}))  # fmt: skip
-    settings = Settings("Own", tmp, "http://canopy.test", "k", home_file=path)
+    settings = Settings("Own", tmp, "http://canopy.test", "k", home_file=path, **more)  # fmt: skip
     module = ModuleClient("http://canopy.test", "k", transport=httpx.MockTransport(down))  # fmt: skip
     return TestClient(create_app(settings, module, client, now=lambda: NOW))
 
@@ -498,3 +499,38 @@ def test_an_answer_that_cannot_be_drawn_is_one_source_unread(lab, word_):
     state = lab.state()
     assert state["experiments"][0]["run"]["ok"] is False
     assert state["services"][0]["health"]["kit"] == "unknown"
+
+
+def test_the_restart_page_of_a_native_devices_ioc(tmp_path):
+    """Only where Troubleshoot is known, and for the one running IOC of its name."""
+    folder = tmp_path / "scanner_configs/experiments/Own"
+    folder.mkdir(parents=True)
+    rows = {"U_Mot1": {}, "U_Cam1": {"ioc": "cams"}, "U_Off": {}, "U_Two": {}}
+    entries = {n: {"family": "easydriver"} | r for n, r in rows.items()}
+    (folder / "panel_devices.yaml").write_text(json.dumps({"schema_version": 1, "devices": entries}))  # fmt: skip
+    path = tmp_path / "iocs.json"
+    hosts = [host("one", svc("u-mot1", "restarting"), svc("cams"), svc("u-off", "stopped"), svc("u-two")), host("two", svc("u-two"))]  # fmt: skip
+    path.write_text(json.dumps({"checked": NOW.isoformat(), "wanted_at": None, "hosts": hosts}))  # fmt: skip
+    site = Site.model_validate({"facility": "LabA", "experiments": [{"id": "own", "title": "Own"}], "server_ioc_status_file": str(path)})  # fmt: skip
+
+    def pages(where: str) -> list[str]:
+        settings = Settings("Own", tmp_path, "http://canopy.test", "k", troubleshoot_url=where)  # fmt: skip
+
+        async def all_() -> list[str]:
+            async with httpx.AsyncClient() as client:
+                read = Sources(client)
+                return [await restart_page(settings, site, read, d) for d in (*rows, "U_LabVIEW")]  # fmt: skip
+
+        return asyncio.run(all_())
+
+    assert pages("https://door/fix") == ["https://door/fix/restart/one/u-mot1", "https://door/fix/restart/one/cams", "", "", ""]  # fmt: skip
+    assert pages("") == [""] * 5
+
+
+def test_the_pages_know_where_troubleshoot_is(tmp_path):
+    env = {"GEECS_CONTROL_ROOM_EXPERIMENT": "Own", "GEECS_CONTROL_ROOM_CONFIGS_ROOT": str(tmp_path), "GEECS_CONTROL_ROOM_CANOPY_URL": "http://c", "GEECS_CONTROL_ROOM_READ_KEY": "k"}  # fmt: skip
+    assert Settings.from_env(env).troubleshoot_url == ""
+    assert Settings.from_env(env | {"GEECS_CONTROL_ROOM_TROUBLESHOOT_URL": "https://door/fix/"}).troubleshoot_url == "https://door/fix"  # fmt: skip
+    site = {"facility": "LabA", "experiments": []}
+    with room(tmp_path, site, troubleshoot_url="https://door/fix") as web:
+        assert web.get("/api/state").json()["troubleshoot"] == "https://door/fix"
