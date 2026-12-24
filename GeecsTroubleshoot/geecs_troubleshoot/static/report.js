@@ -5,7 +5,7 @@
   const root = document.body.dataset.root, form = $("report");
   const KINDS = { device: "Device", ioc: "IOC or service", scanner: "Scanner" };
   const WHICH = { device: "Which device?", ioc: "Which IOC or service?", scanner: "Which scanner?" };
-  const pick = { kind: form.dataset.kind, name: form.dataset.name, experiment: "", problem: form.dataset.problem, scan: "" };
+  const pick = { kind: form.dataset.kind, name: form.dataset.name, experiment: new URLSearchParams(location.search).get("of") || "", problem: form.dataset.problem, scan: "" };
   let lists = null, scans = null, sending = false;
 
   function button(text, on, click, note) {
@@ -34,7 +34,9 @@
     Object.assign(pick, change);
     if (!problem()) { pick.problem = ""; pick.scan = ""; }
     const parts = pick.kind && pick.name ? [pick.kind, ...pick.name.split("/"), pick.problem].filter(Boolean) : [];
-    history.replaceState(null, "", `${root}/${parts.map(encodeURIComponent).join("/")}`);
+    // two experiments may have a device of the same name
+    const of = lists.scanner.length > 1 && parts.length && pick.experiment ? `?of=${encodeURIComponent(pick.experiment)}` : "";
+    history.replaceState(null, "", `${root}/${parts.map(encodeURIComponent).join("/")}${of}`);
     $("refused").hidden = true;
     const had = document.activeElement && document.activeElement.closest("fieldset");
     draw();
@@ -72,6 +74,7 @@
 
   function draw() {
     $("kinds").replaceChildren(...Object.entries(KINDS).filter(([k]) => !lists || lists[k].length).map(([k, text]) => big(button(text, pick.kind === k, () => {
+      if (!lists) return;
       $("find").value = "";
       const only = lists && lists[k].length === 1 ? lists[k][0].name : "";
       choose({ kind: k, name: only, experiment: "", problem: "", scan: "" });
