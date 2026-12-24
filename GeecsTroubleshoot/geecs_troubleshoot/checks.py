@@ -137,6 +137,10 @@ def _said(role: Answer) -> Optional[str]:
         label = f"{label} ({role['axis']})"
     if value is None or role.get("severity") == "INVALID" or role.get("verdict") in LOST:  # fmt: skip
         return None
+    if isinstance(
+        value, list
+    ):  # a long text is served as its characters, padded with zeros
+        value = bytes(int(c) & 0xFF for c in value).partition(b"\0")[0].decode(errors="replace")  # fmt: skip
     if isinstance(value, str):
         words = value.strip()
         return f"{label}: {words}" if words and not NO_ERROR.fullmatch(words) else ""
