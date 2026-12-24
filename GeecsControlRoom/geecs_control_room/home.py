@@ -49,7 +49,7 @@ from geecs_control_room.module_client import (
     ModuleUnavailable,
     gateway_problem,
 )
-from geecs_control_room.screens import KIT_STATE
+from geecs_control_room.screens import KIT_STATE, registry
 from geecs_control_room.settings import Settings
 
 #: The cause's words, most telling first; ``live`` is never a cause.
@@ -248,6 +248,26 @@ def own_tab(settings: Settings, found: Launcher) -> dict[str, Any]:
     }
 
 
+async def restart_page(settings: Settings, site: Site, sources: Sources, device: str) -> str:  # fmt: skip
+    """Troubleshoot's page that restarts the IOC of a native device; "" where the one running IOC of its name is not known.
+
+    The IOC is the registry's ``ioc``, else the service named after the device
+    (``U_Box``: ``u-box``); whether it may be restarted is asked there.
+    """
+    if not settings.troubleshoot_url or site.server_ioc_status_file is None:
+        return ""
+    try:
+        entry = registry(settings.experiment_dir)[0].devices.get(device)
+    except (ValueError, yaml.YAMLError, OSError):
+        return ""
+    if entry is None:
+        return ""
+    ioc = entry.ioc or device.lower().replace("_", "-")
+    status = await sources.systems(site.server_ioc_status_file)
+    hosts = [h["host"] for h in status.get("hosts") or [] for s in h["services"] if s["name"] == ioc and s["state"] in ("running", "restarting")]  # fmt: skip
+    return f"{settings.troubleshoot_url}/restart/{quote(hosts[0], safe='')}/{quote(ioc, safe='')}" if len(hosts) == 1 else ""  # fmt: skip
+
+
 def router(settings: Settings, site: Site, problem: str, sources: Sources, now: Callable[[], dt.datetime]) -> APIRouter:  # fmt: skip
     """The page, the read it polls and this experiment's device read."""
     r = APIRouter()
@@ -290,7 +310,7 @@ def router(settings: Settings, site: Site, problem: str, sources: Sources, now: 
             asyncio.gather(*(service(s) for s in site.services)),
             systems(),
         )
-        return {"facility": site.facility, "experiments": experiments, "services": services, "systems": hosts}  # fmt: skip
+        return {"facility": site.facility, "experiments": experiments, "services": services, "systems": hosts, "troubleshoot": settings.troubleshoot_url}  # fmt: skip
 
     @r.get("/api/home/devices")
     async def devices(request: Request) -> dict[str, Any]:

@@ -1,14 +1,21 @@
-/* The restart of a case's IOC: offered when the case is checked and the server says it can be, followed to its end. */
+/* The restart of a case's IOC: offered when the case is checked and the server says it can be, followed to its end.
+   On a page of an IOC with no case (restart.html) it is offered at once, and a press goes to the case it opened. */
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const root = document.body.dataset.root, url = `${root}/api/cases/${encodeURIComponent($("case").dataset.id)}`;
+  const root = document.body.dataset.root, of = $("case").dataset, url = `${root}/api/cases/${encodeURIComponent(of.id)}`;
+  const press = of.id ? `${url}/restart` : `${root}/api/restart/${encodeURIComponent(of.host)}/${encodeURIComponent(of.service)}`;
   const SAYS = {
     restarting: ["running", "restarting", "Stopping it, waiting 20 seconds, and starting it again"],
     done: ["ok", "restarted"], no_camera: ["failed", "camera refused"], not_ready: ["degraded", "slow to start"], failed: ["failed", "failed"], refused: ["unknown", "not restarted"], unknown: ["unknown", "no answer"],
   };
   /** Between two reads: while it is restarted, and while the logbook does not have it yet. */
   const FOLLOW_MS = 2000, POSTING_MS = 10000;
+  /** With no case, a press has an id of its own, kept until its case is seen: sent again, it is the same restart. */
+  const TRIES = 5, KEPT = `restart ${of.host}/${of.service}`;
+  const store = (does) => { try { return does(sessionStorage); } catch (e) { return null; } };
+  const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  let id = "";
   let asked = false, round = 0, timer = 0;
 
   function line(state, word, text) {
@@ -40,21 +47,27 @@
 
   async function offer() {
     $("restart-row").hidden = $("restart-why").hidden = true;
-    let o;
+    if (!of.id) { // nothing else is on the page meanwhile, and a host may take a while
+      $("restart").hidden = $("restart-why").hidden = false;
+      $("restart-why").textContent = "Asking its host whether it may be restarted now";
+    }
+    let o = null;
     try {
-      const got = await fetch(`${url}/restart`);
-      if (!got.ok) return;
-      o = await got.json();
-    } catch (e) { return; }
-    if (!o.shown) return;
+      const got = await fetch(press);
+      if (got.ok) o = await got.json();
+    } catch (e) { /* as no answer */ }
+    if (!of.id) o = o ? { ...o, shown: true } : { shown: true, why: "Troubleshoot did not answer; reload this page" }; // nothing else is here to see
+    if (!o || !o.shown) return;
     $("restart").hidden = false;
-    $("restart-why").hidden = o.can;
+    $("restart-why").hidden = !!o.can;
     $("restart-row").hidden = !o.can;
     if (!o.can) { $("restart-why").textContent = `It is not restarted from here: ${o.why}`; return; }
     $("restart-open").textContent = `Restart ${o.service}`;
     $("restart-note").textContent = "No scan is running.";
     $("restart-title").textContent = `Restart ${o.service} on ${o.host}?`;
     $("restart-stops").textContent = `${o.stops} The logbook gets your name and what came of it.`;
+    $("restart-first").textContent = o.first || "";
+    $("restart-first").hidden = !o.first;
   }
 
   /** Read on until every restart is over and in the logbook. `was`: one went on at the last read. */
@@ -77,13 +90,37 @@
     if (c) next(c, was); else timer = setTimeout(follow, FOLLOW_MS, was);
   }
 
+  function goTo(opened) {
+    store((s) => s.removeItem(KEPT));
+    location.href = `${root}/cases/${encodeURIComponent(opened)}`;
+  }
+
+  /** The page with no case: the restart that a press began whose answer was lost, else the offer. */
+  async function begin() {
+    id = store((s) => s.getItem(KEPT)) || "";
+    if (id) {
+      try {
+        if ((await fetch(`${root}/api/cases/${encodeURIComponent(id)}`)).ok) { goTo(id); return; }
+      } catch (e) { /* the offer says so */ }
+    }
+    offer();
+  }
+
+  /** The server's answer to a press; null: there was none. */
+  async function send(body) {
+    try {
+      const sent = await fetch(press, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return sent.status >= 500 ? null : { ok: sent.ok, said: await sent.json() };
+    } catch (e) { return null; }
+  }
+
   function drawn(c) {
     if (asked || !c || c.status !== "checked") return;
     asked = true;
     next(c, true);
   }
   document.addEventListener("case", (ev) => drawn(ev.detail));
-  drawn(window.TroubleshootCase);
+  if (of.id) drawn(window.TroubleshootCase); else begin();
   $("restart-open").addEventListener("click", () => {
     $("restart-refused").hidden = true;
     $("restart-by").value = window.GeecsOperator ? window.GeecsOperator.get() : "";
@@ -95,17 +132,19 @@
     if (!by || go.disabled) return;
     if (window.GeecsOperator) window.GeecsOperator.set(by);
     go.disabled = true;
-    let why = "";
-    try {
-      const sent = await fetch(`${url}/restart`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ by }) });
-      if (!sent.ok) { const said = (await sent.json()).detail; why = typeof said === "string" ? said : "It was refused"; }
-    } catch (e) {
-      why = "Troubleshoot did not answer. It may have been restarted: reload this page to see.";
+    const say = (why) => { $("restart-refused").textContent = why; $("restart-refused").hidden = !why; };
+    if (!of.id && !id) { id = newId(); store((s) => s.setItem(KEPT, id)); }
+    let got = await send(of.id ? { by } : { by, id });
+    for (let i = 1; !got && !of.id && i < TRIES; i += 1) {
+      say("Troubleshoot did not answer; asking again");
+      await new Promise((go_on) => setTimeout(go_on, FOLLOW_MS));
+      got = await send({ by, id });
     }
     go.disabled = false;
-    $("restart-refused").textContent = why;
-    $("restart-refused").hidden = !why;
-    if (why) return;
+    const said = got && got.said.detail;
+    say(!got ? "Troubleshoot did not answer. It may have been restarted: reload this page to see." : got.ok ? "" : typeof said === "string" ? said : "It was refused");
+    if (!got || !got.ok) return;
+    if (!of.id) { goTo(got.said.id); return; }
     window.GeecsKit.confirm($("restart-ask")).close();
     $("restart-row").hidden = true;
     follow(true);

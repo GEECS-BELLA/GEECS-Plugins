@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 import threading
 import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -98,6 +100,7 @@ def test_a_press_restarts_the_ioc_once_and_the_logbook_has_who_and_how(facility,
     id = opened(page, kind, name)
     offer = page.get(f"/api/cases/{id}/restart").json()
     assert (offer["can"], offer["host"], offer["service"]) == (True, "host1", "lab-cam1") and CAMERA in offer["stops"]  # fmt: skip
+    assert offer["first"] == "yes"  # what the host says to know first
     assert helper.did() == []
     assert press(page, id).status_code == 202
     last = ended(page, id)
@@ -142,14 +145,14 @@ def test_what_the_host_does_not_allow_is_said_in_its_words(helper, page):
 @pytest.mark.parametrize(("kind", "name"), [("device", PUMP), ("scanner", "lab"), ("ioc", "services/Scanner")])  # fmt: skip
 def test_what_has_no_ioc_offers_nothing(helper, page, kind, name):
     id = opened(page, kind, name)
-    assert page.get(f"/api/cases/{id}/restart").json() == {"shown": False}
+    assert page.get(f"/api/cases/{id}/restart").json()["shown"] is False
     assert press(page, id).status_code == 404 and helper.asked == []
 
 
 def test_a_facility_without_the_helper_offers_nothing(serve):
     client = serve()
     id = opened(client)
-    assert client.get(f"/api/cases/{id}/restart").json() == {"shown": False}
+    assert client.get(f"/api/cases/{id}/restart").json()["shown"] is False
     assert press(client, id).status_code == 404
 
 
@@ -307,6 +310,108 @@ def test_a_case_of_two_experiments_asks_the_scanner_of_the_one_that_has_the_ioc(
     assert Path(helper.path).is_socket()
 
 
+# ---- with no report ---------------------------------------------------------
+
+ALONE = "/api/restart/host1/lab-cam1"
+
+
+def alone(client, address=ALONE, by="Grace", id=""):
+    return client.post(address, json={"by": by, "id": id or uuid.uuid4().hex})
+
+
+def test_a_restart_needs_no_report_and_only_the_restart_is_posted(facility, helper, page):  # fmt: skip
+    assert "lab-cam1 on host1" in page.get("/restart/host1/lab-cam1").text
+    offer = page.get(ALONE).json()
+    assert offer["can"] and CAMERA in offer["stops"] and offer["first"] == "yes"
+    assert helper.did() == [] and entries(facility) == []
+    sent = alone(page)
+    assert sent.status_code == 202
+    id = sent.json()["id"]
+    last = ended(page, id)
+    assert (last["by"], last["state"], {f["state"] for f in last["after"]}) == ("Grace", "done", {"ok"})  # fmt: skip
+    [post] = entries(facility)
+    first, blank, *after, gap, tags = post["body_md"].splitlines()
+    assert first.startswith("**lab-cam1 on host1: restarted** at ") and first.endswith(", from the page")  # fmt: skip
+    assert (blank, gap) == ("", "") and after and all(a.startswith("- after: ok: ") for a in after)  # fmt: skip
+    assert tags.startswith("#troubleshoot #restart #lab-cam1 · [Restart 1 of case ") and tags.endswith(f"/cases/{id})")  # fmt: skip
+    case = page.get(f"/api/cases/{id}").json()
+    assert (case["status"], case["findings"], case["entry_id"], case["posting"], case["reporter"]) == ("checked", [], None, False, "Grace")  # fmt: skip
+    assert page.get(f"/cases/{id}").status_code == 200
+    # its case can be pressed again, as any
+    assert press(page, id, "Ada").status_code == 202
+    ended(page, id)
+    assert len(entries(facility)) == 2 and len(helper.did()) == 2
+
+
+def test_with_no_report_the_same_refusals_hold_and_nothing_is_kept(facility, helper, page):  # fmt: skip
+    assert alone(page, by=" ").status_code == 422
+    for address, code, says in (("/api/restart/host1/nope", 409, "no host"), ("/api/restart/host9/lab-cam1", 409, "no host"), ("/api/restart/services/Scanner", 404, "not an IOC")):  # fmt: skip
+        assert says in page.get(address).json()["why"]
+        refused = alone(page, address)
+        assert refused.status_code == code and says in refused.json()["detail"]
+    helper.says["check"] = {"result": "refused", "text": "lab-cam1 is not an IOC"}
+    assert page.get(ALONE).json()["why"] == "lab-cam1 is not an IOC"
+    assert alone(page).status_code == 409
+    helper.says["check"] = {"result": "can", "text": ""}
+    facility.answers[STATUS] = {"connected": True, "manager_state": "executing_queue"}
+    assert "is scanning" in page.get(ALONE).json()["why"]
+    assert alone(page).status_code == 409
+    assert helper.did() == [] and kept(facility) == 0
+
+
+def test_a_press_sent_again_is_the_same_restart(facility, helper, page):
+    """Its answer may have been lost: the page sends it again, and finds what it began."""
+    first = alone(page, id="ab" * 16)
+    again = alone(page, id="ab" * 16)  # while it is restarted
+    assert (again.status_code, again.json()["id"]) == (202, first.json()["id"])
+    assert first.json()["id"] == "ab" * 16
+    ended(page, "ab" * 16)
+    late = alone(page, id="ab" * 16)
+    assert late.status_code == 202 and len(late.json()["restarts"]) == 1
+    assert len(helper.did()) == 1 and kept(facility) == 1
+
+
+def test_presses_of_one_id_at_once_all_get_the_one_restart(facility, helper, page):
+    with ThreadPoolExecutor(4) as many:
+        got = list(many.map(lambda _: alone(page, id="cd" * 16), range(4)))
+    assert {g.status_code for g in got} == {202}
+    ended(page, "cd" * 16)
+    assert len(helper.did()) == 1 and kept(facility) == 1
+
+
+def test_a_press_with_the_id_of_something_else_changes_nothing(facility, helper, page):  # fmt: skip
+    id = report(page, "ioc", "host1/lab-cam1", "not-sure").json()["id"]
+    before = page.get(f"/api/cases/{id}").json()["created_at"]
+    assert alone(page, id=id).status_code == 409
+    assert page.get(f"/api/cases/{id}").json()["created_at"] == before
+    for bad in ("x" * 32, "ab", "../" + "a" * 20):
+        assert alone(page, id=bad).status_code == 422
+    assert helper.did() == []
+
+
+def kept(facility) -> int:
+    import sqlite3
+
+    [file] = facility.root.rglob("cases.db")
+    return sqlite3.connect(file).execute("SELECT count(*) FROM cases").fetchone()[0]
+
+
+def test_nobody_can_report_a_restart(page):
+    assert report(page, "ioc", "host1/lab-cam1", "restart").status_code == 422
+
+
+def test_with_no_report_a_silent_logbook_gets_it_later_and_once(facility, helper, serve, monkeypatch):  # fmt: skip
+    monkeypatch.setattr(desk, "RETRY_S", 0.05)
+    client = serve(GEECS_TROUBLESHOOT_RESTART_SOCKET=helper.path)
+    facility.logbook_down = True
+    id = alone(client).json()["id"]
+    assert ended(client, id, posted=False)["entry_id"] is None
+    facility.logbook_down = False
+    assert ended(client, id)["entry_id"]
+    time.sleep(0.2)
+    assert len(entries(facility)) == 1
+
+
 # ---- the page's script ----------------------------------------------------
 
 
@@ -316,9 +421,9 @@ def shown(posting: bool, *restarts: dict) -> dict:
     return {"status": "checked", "posting": posting, "restarts": [base | r for r in restarts]}  # fmt: skip
 
 
-def followed(*cases: dict, press: bool = False) -> list[dict]:
+def followed(*cases: dict, press: bool = False, **more: object) -> list[dict]:
     here = Path(__file__).parent
-    done = subprocess.run(["node", here / "restart_page.js", here.parent / "geecs_troubleshoot/static/restart.js"], input=json.dumps({"cases": cases, "press": press}), capture_output=True, text=True, timeout=20)  # fmt: skip
+    done = subprocess.run(["node", here / "restart_page.js", here.parent / "geecs_troubleshoot/static/restart.js"], input=json.dumps({"cases": cases, "press": press} | more), capture_output=True, text=True, timeout=20)  # fmt: skip
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
 
@@ -367,3 +472,56 @@ def test_the_case_says_whether_its_restart_is_still_posted(facility, helper, pag
     press(page, id)
     ended(page, id, posted=False)
     assert page.get(f"/api/cases/{id}").json()["posting"]
+
+
+IOC = {"host": "h", "service": "cam"}
+
+
+@node
+def test_a_page_with_no_case_offers_at_once_and_a_press_goes_to_the_case():
+    can = {"shown": True, "can": True, "service": "cam", "host": "h", "stops": "", "first": "Not while it moves."}  # fmt: skip
+    before, after = followed({}, ioc=IOC, answer=can, press=True)
+    assert before["asked"] == ["GET /api/restart/h/cam"] and before["button"]
+    assert before["first"] == "Not while it moves."
+    assert after["asked"][1:] == ["POST /api/restart/h/cam"] and after["href"] == "/cases/new"  # fmt: skip
+
+
+@node
+@pytest.mark.parametrize("shown", [True, False])
+def test_a_page_with_no_case_always_says_why_not(shown):
+    [step] = followed({}, ioc=IOC, answer={"shown": shown, "can": False, "why": "not an IOC"})  # fmt: skip
+    assert not step["button"] and "not an IOC" in step["why"] and step["first"] == ""
+
+
+CAN = {"shown": True, "can": True, "service": "cam", "host": "h", "stops": ""}
+
+
+@node
+def test_a_press_with_no_answer_is_sent_again_as_the_same_press():
+    steps = followed({}, ioc=IOC, answer=CAN, press=True, lost=2)
+    assert [s["busy"] for s in steps[1:]] == [True, True, False]
+    assert "asking again" in steps[1]["refused"]
+    last = steps[-1]
+    assert len(last["ids"]) == 3 and len(set(last["ids"])) == 1
+    assert last["href"] == "/cases/new" and last["store"] == {}
+
+
+@node
+def test_a_press_never_answered_is_kept_for_the_next_look():
+    last = followed({}, ioc=IOC, answer=CAN, press=True, lost=99)[-1]
+    assert not last["busy"] and "reload" in last["refused"] and last["href"] == ""
+    assert last["store"] == {"restart h/cam": last["ids"][0]}
+
+
+@node
+def test_the_page_finds_the_restart_whose_answer_was_lost():
+    [step] = followed({}, ioc=IOC, answer=CAN, kept="ab" * 16, began=True)
+    assert step["href"] == f"/cases/{'ab' * 16}" and step["store"] == {}
+    assert not step["button"]
+
+
+@node
+def test_a_press_that_began_nothing_is_offered_again_under_its_id():
+    before, after = followed({}, ioc=IOC, answer=CAN, kept="ab" * 16, press=True)
+    assert before["button"] and before["href"] == ""
+    assert after["ids"] == ["ab" * 16] and after["href"] == "/cases/new"

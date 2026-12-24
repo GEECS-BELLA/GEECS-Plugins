@@ -7,13 +7,14 @@ A page address names a path (``/device/<name>/<problem>``) and creates nothing;
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Path as InPath
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from geecs_web_theme.web import (
@@ -36,6 +37,8 @@ from geecs_troubleshoot.subjects import Subjects
 from geecs_troubleshoot.talk import add_chat
 
 _PKG = Path(__file__).resolve().parent
+#: A host or a service in an address; the two make a subject's name.
+Part = Annotated[str, InPath(max_length=59)]
 
 
 class Report(BaseModel):
@@ -58,6 +61,12 @@ class RestartIn(BaseModel):
 
     by: str = Field(max_length=120)
     _named = field_validator("by")(named)
+
+
+class RestartAloneIn(RestartIn):
+    """What it sends with no case: also the press's own id, the same when it is sent again."""
+
+    id: str = Field(pattern=r"^[0-9a-f]{10,32}$")
 
 
 class CaseOut(Case):
@@ -98,6 +107,11 @@ def _pages(app: FastAPI, templates: Jinja2Templates, store: Store, chat: bool) -
     @app.get("/ioc/{host}/{service}/{problem}", response_class=HTMLResponse)
     async def ioc(request: Request, host: str, service: str, problem: str = "") -> Any:
         return page(request, "ioc", f"{host}/{service}", problem)
+
+    @app.get("/restart/{host}/{service}", response_class=HTMLResponse)
+    async def restart_page(request: Request, host: Part, service: Part) -> Any:
+        """The restart of one IOC, without a report: any page may link here."""
+        return templates.TemplateResponse(request, "restart.html", {"host": host, "service": service, "found": True})  # fmt: skip
 
     @app.get("/scanner/{experiment}", response_class=HTMLResponse)
     @app.get("/scanner/{experiment}/{problem}", response_class=HTMLResponse)
@@ -158,8 +172,29 @@ def _api(app: FastAPI, settings: Settings, subjects: Subjects, desk: Desk, store
         return _shown(settings, desk, case)
 
 
+async def _offer(desk: Desk, case: Case) -> dict[str, Any]:
+    """Whether the case's IOC may be restarted now, and what to say before it is; else why not."""
+    try:
+        ioc, first = await desk.offer(case)
+    except NotHere as exc:
+        return {"shown": False, "why": str(exc)}
+    except (restart.NotNow, Unread) as exc:
+        return {"shown": True, "can": False, "why": str(exc)}
+    return {"shown": True, "can": True, "host": ioc.host, "service": ioc.service, "stops": restart.stops(ioc), "first": first}  # fmt: skip
+
+
+async def _begun(settings: Settings, desk: Desk, press: Awaitable[Case]) -> CaseOut:  # fmt: skip
+    """The case of a restart that began; one that did not is refused with why."""
+    try:
+        return _shown(settings, desk, await press)
+    except NotHere as exc:
+        raise HTTPException(404, f"Not restarted: {exc}") from exc
+    except (restart.NotNow, Unread) as exc:
+        raise HTTPException(409, f"Not restarted: {exc}") from exc
+
+
 def _restarts(app: FastAPI, settings: Settings, desk: Desk, store: Store) -> None:  # fmt: skip
-    """The restart of a case's IOC: whether it can be offered now, and the press."""
+    """The restart of a case's IOC, or of any IOC with no report: whether it can be offered now, and the press."""
 
     def known(id: str) -> tuple[Case, Experiment]:
         case = store.get(id)
@@ -172,24 +207,25 @@ def _restarts(app: FastAPI, settings: Settings, desk: Desk, store: Store) -> Non
     async def offered(id: str) -> dict[str, Any]:
         """Whether the case's IOC may be restarted now; ``shown`` false: there is nothing to say about it."""
         case, _ = known(id)
-        try:
-            ioc = await desk.offer(case)
-        except NotHere:
-            return {"shown": False}
-        except (restart.NotNow, Unread) as exc:
-            return {"shown": True, "can": False, "why": str(exc)}
-        return {"shown": True, "can": True, "host": ioc.host, "service": ioc.service, "stops": restart.stops(ioc)}  # fmt: skip
+        return await _offer(desk, case)
+
+    @app.get("/api/restart/{host}/{service}")
+    async def offered_alone(host: Part, service: Part) -> dict[str, Any]:
+        """Whether the IOC may be restarted now."""
+        return await _offer(desk, desk.unreported(f"{host}/{service}"))
 
     @app.post("/api/cases/{id}/restart", status_code=202)
     async def press(id: str, body: RestartIn) -> CaseOut:
         """Restart it; the case's ``restarts`` say how it goes."""
         case, exp = known(id)
-        try:
-            return _shown(settings, desk, await desk.restart(exp, case, body.by))
-        except NotHere as exc:
-            raise HTTPException(404, str(exc)) from exc
-        except (restart.NotNow, Unread) as exc:
-            raise HTTPException(409, f"Not restarted: {exc}") from exc
+        return await _begun(settings, desk, desk.restart(exp, case, body.by))
+
+    @app.post("/api/restart/{host}/{service}", status_code=202)
+    async def press_alone(host: Part, service: Part, body: RestartAloneIn) -> CaseOut:
+        """Restart it; the case that comes back says how it goes. Sent again, it is the same restart."""
+        return await _begun(
+            settings, desk, desk.restart_alone(f"{host}/{service}", body.by, body.id)
+        )
 
 
 def create_app(

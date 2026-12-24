@@ -21,8 +21,10 @@
 
   function draw(c) {
     $("title").textContent = c.title;
-    $("who").textContent = `Reported by ${c.reporter}, ${new Date(c.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
-    $("picked").textContent = `Picked: ${c.problem_title}`;
+    const reported = c.problem !== "restart"; // else a restart pressed on its own: restart.js draws it
+    $("who").textContent = `${reported ? "Reported" : "Restarted"} by ${c.reporter}, ${new Date(c.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
+    $("picked").textContent = reported ? `Picked: ${c.problem_title}` : "";
+    $("state").hidden = !reported;
     const done = c.status === "checked", has = (s) => c.findings.some((f) => f.state === s);
     const [state, word] = !done ? ["running", "checking"] : has("problem") ? ["failed", "problem found"]
       : !has("ok") ? ["unknown", "could not be checked"] : has("unknown") ? ["unknown", "no fault found, not all checked"] : ["ok", "no fault found"];
@@ -32,6 +34,7 @@
     window.TroubleshootCase = c; // for a script that loads after this was drawn
     document.dispatchEvent(new CustomEvent("case", { detail: c }));
     const posted = $("posted");
+    if (!reported) return 0;
     if (!done) posted.textContent = "Checking now. This can take up to half a minute.";
     else if (c.entry_id && c.entry_url) {
       const a = document.createElement("a");

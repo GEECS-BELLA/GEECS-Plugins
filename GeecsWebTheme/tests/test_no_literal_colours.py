@@ -117,6 +117,8 @@ _SURFACES = [
     "GeecsScanner/geecs_scanner/static/scanner.js",
     "GEECS-Interlocks/geecs_interlocks/web/templates/index.html",
     "GEECS-Interlocks/geecs_interlocks/web/static/interlocks.js",
+    "GeecsTroubleshoot/geecs_troubleshoot/templates/restart.html",
+    "GeecsTroubleshoot/geecs_troubleshoot/static/restart.js",
     "GeecsTroubleshoot/geecs_troubleshoot/templates/base.html",
     "GeecsTroubleshoot/geecs_troubleshoot/templates/report.html",
     "GeecsTroubleshoot/geecs_troubleshoot/templates/case.html",
