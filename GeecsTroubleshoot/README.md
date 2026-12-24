@@ -75,26 +75,31 @@ said that it starts and that it finished; null for a program that is no IOC.
 that repeats now is a problem; an older one is quoted only when fewer than three
 other IOCs print it, since a healthy IOC prints some at every start.
 
-## Asking a model (a trial)
+## Investigating a case
 
-`geecs-troubleshoot ask <a case's address>` gives one case's evidence to a
-Claude model and shows its reading. It runs on the maintainer's own machine
-with their own key (a development install has what it needs, else the extra
-`ask`); the service holds no key and no page shows the answer. It asks for the
-real cause first, so the answer cannot colour it. `--model` (once or more)
-picks others, judged without their names (so name them all the first time); `--notes FILE` adds what is known of
-the device. A model answers a case once: the same command again judges what is
-not judged yet, and asks for a cause that was not known. `geecs-troubleshoot
-score` adds it up.
+`geecs-troubleshoot investigate <a case's address>` opens a Claude session on
+the case in your terminal. It says what is wrong and what to do, and you can
+answer ("cable and power are fine, what next?"). It can look at anything the
+read-only GEECS-MCP server shows (states, logs, live values, hosts, history,
+the logbook) and at the facility's repos, and it can change nothing. It runs
+on your own machine with your own key; the service holds none. `--model`
+picks another model.
+
+It needs [Claude Code](https://code.claude.com), this package with its extra
+`investigate`, and the read-only server set up
+(`GEECS-MCP/deploy/DEPLOYMENT.md`, "The read-only server"). Then:
 
 ```
 export GEECS_TROUBLESHOOT_CLAUDE_URL=<the model's address>
 export GEECS_TROUBLESHOOT_CLAUDE_KEY=<your key>
+export GEECS_TROUBLESHOOT_LOOK="<GEECS-MCP's python> -m geecs_mcp --read-only"
+export GEECS_TROUBLESHOOT_REPOS=<the facility repo's clone>:<this repo's clone>
 ```
 
-Every answer, failed ones too, is kept with all the model was given in
-`~/.geecs-troubleshoot/answers.jsonl` (`GEECS_TROUBLESHOOT_ANSWERS`), readable
-by its owner alone.
+The session reads copies of what is committed on each repo's main branch as
+you last fetched it, never the clone itself. Copies, cases and the
+conversations are kept in `~/.geecs-troubleshoot` (`GEECS_TROUBLESHOOT_HOME`),
+readable by you alone.
 
 ## Addresses
 

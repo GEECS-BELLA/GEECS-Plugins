@@ -13,8 +13,7 @@ small: a subject, a problem, a list of checks.
 | `desk.py`, `store.py` | A case's life; the cases on disk |
 | `post.py` | The entry's text and the logbook client, the one write |
 | `doctor.py` | `geecs-troubleshoot check` |
-| `ask.py` | What a model is asked of one case, and the one call |
-| `trial.py` | `geecs-troubleshoot ask` and `score`: the answers kept and judged, on a person's machine |
+| `investigate.py` | `geecs-troubleshoot investigate`: a Claude session on one case, on a person's machine |
 
 ## Rules
 
@@ -48,13 +47,17 @@ small: a subject, a problem, a list of checks.
   second one. The same report within `desk.SAME` opens the case there is.
 - **Other services' words are data.** `post.plain` escapes them (no markdown,
   no `#tag`); the pages set text, never markup.
-- **The model reads and has no tools.** `ask` sends one case and gets one
-  answer that must cite findings; what to do comes from the fixed `STEPS`, none
-  of which acts on anything. The person's cause is on file before the model is
-  asked, and answers are judged without their models' names (`trial.py` says
-  what else keeps it fair).
-- **No free text from the operator** (the owner's ruling, 2026-12-23): the
-  name is the one typed field.
+- **The investigation looks at anything and changes nothing**, and what holds
+  it to that is `investigate.command`, not `TOLD`: no tool that writes, runs
+  a command or starts an agent, files below its own folder alone, and one MCP
+  server, the read-only one (GEECS-MCP, "The read-only server"). A tool is
+  added there only if it cannot change anything. What should be changed it
+  says, and a person does it.
+- **It reads copies of what is committed**, never a checkout, which also
+  holds keys and unfinished work.
+- **No free text from the operator** in a report (the owner's
+  ruling, 2026-12-23): the name is the one typed field. An investigation is a
+  conversation: what the operator confirms is what it needs most.
 - **A new facility starts with one key.** Nothing here names a site, a new
   source is optional with a line in `doctor.py` saying what is lost without
   it, and a default is the services box's own.

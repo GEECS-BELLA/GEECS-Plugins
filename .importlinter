@@ -575,6 +575,15 @@ forbidden_modules =
     logmaker_4_googledocs
     bluesky
     ophyd
+
+[importlinter:contract:troubleshoot-service-runs-nothing]
+name = The Troubleshoot service starts no program: only the command a person runs in their own terminal (investigate) does, and the service never reaches it
+type = forbidden
+source_modules =
+    geecs_troubleshoot.app
+    geecs_troubleshoot.doctor
+forbidden_modules =
+    geecs_troubleshoot.investigate
     subprocess
 
 [importlinter:contract:analysis-worker-edges]
