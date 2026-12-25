@@ -51,7 +51,7 @@ found** means these checks found none, not that nothing is wrong.
 Press **Post to the logbook** below the checks, once they are done. Until somebody
 does, only the case's own page has the result.
 
-The post is in the operations logbook with the tag `#troubleshoot` and the
+The post is filed under the day of the check, and is in the operations logbook with the tag `#troubleshoot` and the
 name of what you picked, so earlier cases of the same device are one tag
 away. Edit it to fill in **What fixed it**: that line is what helps the next
 person. If the logbook is down, the post waits and is made when it returns; the

@@ -80,6 +80,30 @@ def test_a_check_posts_nothing_until_somebody_presses(facility, serve, monkeypat
     assert (entry["author"], facility.posts) == ("Grace", 1)
 
 
+def test_a_late_post_the_logbook_refuses_is_tried_for_a_day_of_its_own(facility, serve, monkeypatch):  # fmt: skip
+    monkeypatch.setattr(desk, "RETRY_S", 0.03)
+    real, clock, refused = facility.logbook_transport(), [dt.datetime.now().astimezone()], []  # fmt: skip
+
+    class Door(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request):
+            if not refused:
+                refused.append(1)
+                return httpx.Response(422, request=request)
+            return await real.handle_async_request(request)
+
+    monkeypatch.setattr(facility, "logbook_transport", Door)
+    client = serve(now=lambda: clock[0])
+    id = report(client, "device", CAMERA, "error").json()["id"]
+    checked(client, id)
+    clock[0] += desk.GIVE_UP * 2
+    client.post(f"/api/cases/{id}/post", json={"by": "Ada"})
+    for _ in range(100):
+        if client.get(f"/api/cases/{id}").json()["entry_id"]:
+            break
+        time.sleep(0.02)
+    assert refused and facility.posts == 1
+
+
 def test_a_case_that_cannot_be_posted_says_so(facility, serve):
     from geecs_troubleshoot.store import Store
 

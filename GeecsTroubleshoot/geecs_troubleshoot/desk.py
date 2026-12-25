@@ -124,13 +124,20 @@ class Desk:
             found = await checks.run(context, checks_for(case.subject.kind, case.problem))  # fmt: skip
             case = self._change(case.id, findings=found, status="checked")
         url = self._reads.settings.browser_url
-        if self._post_due(case):
-            entry, why, refused = await self._posted(case.id, self._logbook.post(exp, case, url))  # fmt: skip
-            case = self._change(case.id, entry_id=entry, post_problem=why, refused=refused)  # fmt: skip
+        asked = case.post_by is not None
+        case = await self._post_report(exp, case)
         for n, r in enumerate(case.restarts):
             if r.over and r.owed and self._tried(r.post_refused, r.at):
                 entry, why, refused = await self._posted(case.id, self._logbook.post_restart(exp, case, n, url))  # fmt: skip
                 self._change_restart(case.id, n, entry_id=entry, post_problem=why, post_refused=refused)  # fmt: skip
+        if not asked and (last := self._store.get(case.id)):  # pressed meanwhile
+            await self._post_report(exp, last)
+
+    async def _post_report(self, exp: Experiment, case: Case) -> Case:
+        if not self._post_due(case):
+            return case
+        entry, why, refused = await self._posted(case.id, self._logbook.post(exp, case, self._reads.settings.browser_url))  # fmt: skip
+        return self._change(case.id, entry_id=entry, post_problem=why, refused=refused)
 
     async def _posted(self, id: str, post: Awaitable[str]) -> tuple[Optional[str], str, bool]:  # fmt: skip
         """The entry's id; else why there is none, and whether the logbook, or we, would not have it."""

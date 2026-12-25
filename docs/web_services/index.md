@@ -108,7 +108,7 @@ have one yet.
     ---
 
     Something is wrong? Pick the device, the IOC or the scanner and what
-    you see. The checks run by themselves and the result is posted to the
+    you see. The checks run by themselves, and you can post the result to the
     operations logbook.
 
     [:octicons-arrow-right-24: Troubleshoot](troubleshoot.md)
