@@ -120,8 +120,14 @@
       none: "Schema-valid. It has no write to judge.",
       at: function (loc) { return loc[1] + " #" + (loc[2] + 1) + " " + loc[3]; },
     },
+    scan_variables: {
+      bad: "not every name points at something that can be scanned", after: "A save is not refused over them.",
+      good: function (n) { return "Schema-valid, and each of the " + n + " scan variable(s) points at a setting that can be scanned, by the scanner's device list."; },
+      none: "Schema-valid. It names no scan variable to judge.",
+      at: function (loc) { return loc[1] + ", " + loc[2]; },
+    },
   }, judged = BY_DEVICES[kind];
-  // Draw the form on `value`. A setup's steps and a trigger profile's writes are helped by the scanner's device list (setup-devices.js), once it is here.
+  // Draw the form on `value`. A setup's steps, a trigger profile's writes and a scan variable's target are helped by the scanner's device list (setup-devices.js), once it is here.
   function mount(value, ro, onChange) {
     form = GeecsForm.mount($("#form"), { help: $("#help"), schema: schema, value: value, readOnly: ro, onChange: onChange,
       suggest: judged ? function (path, doc) { return GeecsSetupDevices.suggest(devices, path, doc); } : undefined });
@@ -178,7 +184,7 @@
     return list;
   }
   function atItem(_, e) { return judged.at(e.loc); }
-  // A valid setup or trigger profile against the devices (the answer's `devices`): its problems, drawn at their fields too, then its warnings.
+  // A valid document of these kinds against the devices (the answer's `devices`): its problems, drawn at their fields too, then its warnings.
   function deviceLines(d) {
     if (!d.checked) return [el("div", { class: "banner", "data-state": "stale" }, "Schema-valid. The devices were not checked: " + d.detail + ".")];
     var bad = d.problems.length, warn = d.warnings.length, other = d.applied.length;
