@@ -35,7 +35,7 @@ def test_a_commanded_value_no_readback_reports_is_read_every_shot() -> None:
 
 
 def test_a_cameras_settings_and_states_are_not_read_every_shot() -> None:
-    """Its region of interest is of type readback, so it is; its exposure, trigger and lock are not."""
+    """Its exposure, gain, acquire and lock are archived, and no row takes them."""
     kept = {r.name for r in archived_roles(FAMILIES["ad_camera_chain"], None)}
     assert {"exposure", "gain", "acquire", "lock"} <= kept
     assert not {"exposure", "gain", "acquire", "lock"} & shot_roles("ad_camera_chain")

@@ -79,10 +79,11 @@ def read_every_shot(role: Role) -> bool:
     """Whether a scan reads the archived *role* on every shot: what the device reports, not what it is asked.
 
     A numeric role of type ``readback``, whatever it reads back (a current,
-    a filter's position, a current limit, a camera's region of interest);
+    a filter's position, a current limit, a HASO camera's region of interest);
     or a setpoint whose record is its own and which no readback reports (a
-    DAQ's commanded output), the only word there is on that quantity — what
-    the IOC last wrote, not a measurement.  Any other ``setpoint`` role
+    DAQ's commanded output), the only word there is on that quantity — not a
+    measurement but what the IOC last wrote, or its start value until it
+    writes (the gas jet's 0 V, with no alarm).  Any other ``setpoint`` role
     (a camera's exposure among them), an enum and a bit are not.
     """
     if role.text is not None:
