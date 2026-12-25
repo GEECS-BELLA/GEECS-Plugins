@@ -210,7 +210,7 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
 
     @router.get("/api/device-list", response_model=DeviceListOut)
     def device_list(response: Response, scannable: bool = False) -> DeviceListOut:
-        """Every device with its variables, native and LabVIEW: the one list any picker or validator uses; ``scannable=true``: only what a scan or a move may name."""
+        """Every device with its variables, native and LabVIEW: the one list any picker or validator uses; ``scannable=true``: only what a scan or a move may name, by the registry alone (its ``writable`` and ``hazard`` are not the panel file's)."""
         response.headers.update(_NO_CACHE)
         return service.device_list(scannable=scannable)
 

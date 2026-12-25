@@ -92,6 +92,8 @@ class DeviceList(BaseModel):
     devices: list[Device]
     complete: bool
     detail: str
+    #: Devices it names without their variables: nothing there is proven wrong.
+    left_out: list[str] = []
 
 
 class Finding(BaseModel):
@@ -294,6 +296,11 @@ def _judge_step(
         yield "value", *found
 
 
+def _not_judged(name: str, listed: DeviceList) -> str:
+    """What is said of a device the list leaves out."""
+    return f"{name} could not be judged: its device files do not agree on it, or give no axes ({listed.detail})"  # fmt: skip
+
+
 def _judge(
     step: SetupSetStep | SetupCheckStep | TriggerWrite, listed: DeviceList
 ) -> Iterator[tuple[str, str, bool]]:
@@ -304,6 +311,9 @@ def _judge(
     device = next((d for d in listed.devices if d.name == step.device), None)
     if device is None:
         folded = normalize_component(step.device)
+        if any(normalize_component(name) == folded for name in listed.left_out):
+            yield "device", _not_judged(step.device, listed), False
+            return
         device = next((d for d in listed.devices if normalize_component(d.name) == folded), None)  # fmt: skip
         hint = f": it is spelled {device.name}" if device else ""
         # the gateway takes the worker's write all the same, so its variable is judged too
@@ -347,8 +357,11 @@ def _judge_target(target: str, listed: DeviceList) -> tuple[str, bool] | None:
     doubt = "" if listed.complete else f"; the device list is incomplete, so it may still be right{why}"  # fmt: skip
     device = next((d for d in listed.devices if _binding(d.name) == _binding(name)), None)  # fmt: skip
     if device is None:
-        near = next((d for d in listed.devices if normalize_component(d.name) == normalize_component(name)), None)  # fmt: skip
-        hint = f": it is spelled {near.name}" if near else ""
+        if any(_binding(left) == _binding(name) for left in listed.left_out):
+            return _not_judged(name, listed), False
+        names = [*(d.name for d in listed.devices), *listed.left_out]
+        near = next((n for n in names if normalize_component(n) == normalize_component(name)), None)  # fmt: skip
+        hint = f": it is spelled {near}" if near else ""
         return f"no device {name!r}{hint}{doubt or why}", listed.complete
     wanted = normalize_component(variable)
     if any(v.scan_as and normalize_component(v.scan_as) == wanted for v in device.variables):  # fmt: skip

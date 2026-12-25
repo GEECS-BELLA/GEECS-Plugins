@@ -26,6 +26,7 @@ from geecs_schemas.screens import device_roles
 from geecs_core.db.variable_types import effective_vartype
 
 from geecs_scanner.service.device_list import DeviceList, _metadata
+from geecs_scanner.service.native_axes import native_axes
 from geecs_scanner.service.native_readback import NativeReadbacks, NoReadback
 
 _NATIVE = {
@@ -430,6 +431,7 @@ def test_a_device_whose_files_disagree_costs_itself_alone() -> None:
     out = _list(_Files(_NATIVE, panel)).devices()
     assert "U_S1H" not in [d.name for d in out.devices] and len(out.devices) == 3
     assert "U_S1H is a easydriver in the registry" in out.detail
+    assert out.left_out == ["U_S1H"] and out.complete
 
 
 def test_live_metadata_is_one_batch_of_what_the_files_leave_out() -> None:
@@ -755,12 +757,14 @@ def test_a_setting_a_panel_withholds_is_still_scanned() -> None:
     """The panel's allow bounds the Control Room's writes, not the worker's."""
     ca = _Ca(**{"exp:u_s1h:current:SP": _reading(units="A")})
     files = _Files(_NATIVE, {"U_S1H": {"family": "easydriver", "allow": ["output"]}})
-    supply = _scans(_list(files, ca=ca).devices(scannable=True))["U_S1H:current"]
+    source = _list(files, ca=ca)
+    assert "U_S1H:current" in _scans(source.devices(scannable=True))
+    supply = _scans(source.devices())["U_S1H:current"]
     assert (supply.writable, supply.setpoint_pv, supply.units) == (False, None, "A")
 
 
-def test_every_familys_axes_are_each_listed_once() -> None:
-    """Whatever a registry can bind, of any family, the scannable view names, even with every panel write withheld."""
+def _every_axis() -> dict:
+    """A registry of one device per family, with every axis the schema lets it scan."""
     registry: dict = {}
     for template, family in load_families().items():
         if family.kind == "epics_motor":
@@ -775,9 +779,60 @@ def test_every_familys_axes_are_each_listed_once() -> None:
                 except ValueError:
                     continue
                 registry.setdefault(template, {**one, "settables": {}})["settables"][role.suffix] = entry  # fmt: skip
-    panel = {name: {"family": name, "allow": []} for name in registry}
-    out = _list(_Files(registry, panel)).devices(scannable=True)
-    assert len(registry) > 3 and set(_scans(out)) == _worker_binds(registry, {})
+    return registry
+
+
+def test_every_familys_axes_are_each_listed_once() -> None:
+    """Whatever a registry can bind, of any family, both views name, whatever the panel withholds or omits."""
+    registry = _every_axis()
+    assert len(registry) > 3
+    axes = native_axes(NativeDevices.model_validate({"devices": registry}), "Exp")
+    withheld = {name: {"family": name, "allow": []} for name in registry}
+    omitted: dict = {}
+    for name in registry:
+        roles = load_families()[name].roles
+        gone = {a.role for a in axes if a.device == name}
+        while more := {r.name for r in roles if {r.settled_by, r.readback, r.fresh_by, r.computed_by} & gone} - gone:  # fmt: skip
+            gone |= more  # a kept role may not link to an omitted one
+        omitted[name] = {"family": name, "omit": sorted(gone)}
+    for panel in (withheld, omitted):
+        source = _list(_Files(registry, panel))
+        for scannable in (True, False):
+            assert set(_scans(source.devices(scannable=scannable))) == _worker_binds(registry, {})  # fmt: skip
+
+
+@pytest.mark.parametrize("device, omit, name, written", [
+    ("U_S1H", ["current_sp"], "U_S1H:current", "current_sp"),
+    ("U_S1H", ["current_sp", "current"], "U_S1H:current", "current_sp"),  # its readback role
+    ("U_Velmex", ["val"], "U_Velmex:m1", "m1"),
+])  # fmt: skip
+def test_what_a_panel_omits_is_still_scanned(device: str, omit: list, name: str, written: str) -> None:  # fmt: skip
+    row = {k: v for k, v in _PANEL[device].items() if k != "allow"}
+    files = _Files(_NATIVE, {**_PANEL, device: {**row, "omit": omit}})
+    source = _list(files)
+    plain = _list(_Files(_NATIVE, {**_PANEL, device: row})).devices(scannable=True)
+    assert source.devices(scannable=True).devices == plain.devices
+    # the whole list keeps the axis for its name; the panel has it neither read nor written
+    var = _scans(source.devices())[name]
+    assert (var.name, var.writable, var.readback_pv) == (written, False, None)
+    left = {v.role for v in _by_name(source)[device][1].values()}
+    assert not left & (set(omit) - {var.role})
+
+
+def test_files_that_disagree_cost_no_scanned_setting() -> None:
+    """The worker binds an axis from the registry alone."""
+    panel = {**_PANEL, "U_S1H": {"family": "fastps", "aliases": {"current": "S1H"}}}
+    found = _scans(_list(_Files(_NATIVE, panel)).devices(scannable=True))
+    assert set(found) == {"U_S1H:current", "U_Velmex:m1", "U_Velmex:m2"}
+    var = found["U_S1H:current"]
+    assert (var.alias, var.setpoint_pv) == ("S1H", "exp:u_s1h:current:SP")
+
+
+def test_a_panel_device_without_its_axes_is_scanned_by_its_db_names() -> None:
+    files = _Files(_NATIVE, {**_PANEL, "U_New": {"family": "motor_record"}})
+    source = _list(files, _Db({"U_New": [_row("Position")]}))
+    assert "U_New:Position" in _scans(source.devices(scannable=True))
+    assert source.devices().left_out == ["U_New"]
 
 
 def test_a_silent_ioc_or_a_broken_panel_file_costs_no_setting() -> None:

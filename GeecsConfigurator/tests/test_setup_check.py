@@ -440,3 +440,21 @@ def test_a_target_on_a_device_not_in_the_registry_yet_is_not_judged() -> None:
 def test_an_older_scanners_list_checks_no_scan_variables() -> None:
     out = _scan_check("U_S1H:gone", devices=[SUPPLY])
     assert not out.checked and "what can be scanned" in out.detail
+
+
+def test_a_device_whose_files_disagree_is_a_doubt_in_every_kind() -> None:
+    detail = "U_Odd is a easydriver in the registry, a fastps in the panel file"
+    listed = DeviceList.model_validate({"devices": [NATIVE_BOX], "complete": True, "detail": detail, "left_out": ["U_Odd"]})  # fmt: skip
+    documents = [
+        ScanVariables.model_validate({"variables": {"odd": {"target": "U_Odd:current"}}}),
+        Setup.model_validate({"name": "s", "steps": [{"do": "check", "device": "U_Odd", "variable": "current", "expected": 1}]}),
+        TriggerProfile.model_validate({"name": "p", "states": {"OFF": [{"device": "U_Odd", "variable": "current_sp", "value": "1"}]}}),
+    ]  # fmt: skip
+    for document in documents:
+        out = check_devices(document, listed)
+        assert out.checked and out.problems == [], document
+        (said,) = out.warnings
+        assert "U_Odd could not be judged" in said.msg and "fastps" in said.msg
+    # the worker keeps a device's case: that much is proven
+    wrong = ScanVariables.model_validate({"variables": {"odd": {"target": "u_odd:current"}}})  # fmt: skip
+    assert "spelled U_Odd" in check_devices(wrong, listed).problems[0].msg

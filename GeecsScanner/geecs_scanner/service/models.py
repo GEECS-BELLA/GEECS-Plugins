@@ -644,9 +644,13 @@ class DeviceListOut(BaseModel):
 
     devices: list[DeviceOut] = Field(default_factory=list)
     complete: bool = Field(
-        description="false while a source (a device file, the operator policy, the GEECS DB) has never been read: an unknown name then proves nothing, and source, writable and hazard are provisional; a last good copy counts as read. A single device left out because its files disagree is in detail alone"
+        description="false while a source (a device file, the operator policy, the GEECS DB) has never been read: an unknown name then proves nothing, and source, writable and hazard are provisional; a last good copy counts as read. A single device left out because its files disagree is in left_out"
     )
     detail: str = Field(default="", description="Why a part is missing, when one is")
+    left_out: list[str] = Field(
+        default_factory=list,
+        description="The devices the files name but do not describe (the two disagree, or give no axes; detail says which), so not in devices: nothing is known of their variables here. The scannable view, which follows the registry alone, still has their scan axes",
+    )
 
 
 class ScanLogListOut(BaseModel):

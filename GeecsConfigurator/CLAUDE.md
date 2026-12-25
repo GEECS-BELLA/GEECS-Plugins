@@ -303,7 +303,9 @@ second confirmation layer is added.
   not in that part and what it would take. It matches as
   `scan_variable_reference` does: the variable in any case and punctuation, a
   device in its own case unless its name is no identifier. A device not in the
-  registry yet (`trigger_by_gateway`) is not judged, a list with no `scan_as`
+  registry yet (`trigger_by_gateway`) is not judged, one the list leaves out
+  because its files disagree (`left_out`) is a warning (a step's or a write's
+  too), a list with no `scan_as`
   (an older scanner) judges nothing, and a disconnected device is no finding:
   a catalogue is not a run. `kind` and `confirm` are not looked at.
 - **A write runs to its outcome and says it; a read yields.** Validate, Diff

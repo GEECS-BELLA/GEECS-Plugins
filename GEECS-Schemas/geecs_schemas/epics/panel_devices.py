@@ -467,7 +467,7 @@ class PanelDevices(VersionedSchemaModel):
     def names(self, device: str) -> DeviceNames:
         """What operators call *device* and its parts; empty for a device this file does not list.
 
-        The one lookup for every picker and list (the scanner's settables, the
+        The one lookup for every picker and list (the scanner's device list, the
         configurator's setup editor), so no two read the file their own way.
         """
         row = self.devices.get(device)

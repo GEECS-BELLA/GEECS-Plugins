@@ -20,9 +20,10 @@ DB, is written through the gateway by its DB names (``trigger_by_gateway``).
 What a scan or a move may name is ``scan_as``, on the variable it writes: a
 numeric settable of the GEECS DB, or a native device's scan axis
 (:func:`.native_axes.native_axes`). The **scannable view** is those variables
-alone, asking the IOCs for nothing else. There a device is native only when
-the registry has it, as the worker takes it: one of the panel file alone is
-still scanned by its DB names.
+alone, asking the IOCs for nothing else. It follows the registry alone, as the
+worker's binding does: the panel file gives a device's description and aliases
+there, and what it omits, allows or contradicts changes no name. A device of
+the panel file alone is still scanned by its DB names.
 
 Metadata the files and the DB do not give (a writable's units, limits or
 options, the words a native bit reads as) and whether each device is connected
@@ -277,10 +278,10 @@ class DeviceList:
         if policy is None and sources.complete:  # this resolver has none
             policy = OperatorPolicy()
         asks: _Asks = []
-        native, named, registered = self._native(policy, asks, sources)
+        native, named, left_out, registered = self._native(policy, asks, sources, scannable=scannable)  # fmt: skip
         rows = sources.take(*self._rows.get())
         in_registry = {normalize_component(name) for name in registered or ()}
-        owned = in_registry if scannable else {normalize_component(n) for n in named}
+        owned = {normalize_component(name) for name in named}
         both = sorted(d for d in rows or () if normalize_component(d) in owned)
         if both:
             details.append(f"in the GEECS DB too, taken as native: {', '.join(both)}")
@@ -304,29 +305,34 @@ class DeviceList:
         for pv, take, _ in asks:
             take(answers.get(pv))
         found.sort(key=lambda d: d.name.casefold())
-        out = DeviceListOut(devices=found, complete=sources.complete, detail="; ".join(details))  # fmt: skip
+        out = DeviceListOut(devices=found, complete=sources.complete, detail="; ".join(details), left_out=left_out)  # fmt: skip
         return out, len(pvs), {pv for pv, answer in answers.items() if answer is None}
 
     # ------------------------------------------------------- native devices
 
     def _native(
-        self, policy: Any, asks: _Asks, sources: _Sources
-    ) -> tuple[list[DeviceOut], list[str], Optional[set[str]]]:
-        """The devices of the two files, every name in them, and the registry's own (``None``: never read); one that does not resolve is left out, saying why."""
+        self, policy: Any, asks: _Asks, sources: _Sources, *, scannable: bool
+    ) -> tuple[list[DeviceOut], list[str], list[str], Optional[set[str]]]:
+        """The devices of the two files (*scannable*: the registry's alone), every name in them, those that do not resolve and so are left out, saying why, and the registry's own (``None``: never read)."""
         from geecs_schemas import NativeDevices, PanelDevices
 
         read = sources.take(*self._files.native())
         native = read or NativeDevices()
         panel = sources.take(*self._files.panel()) or PanelDevices()
+        described = panel
+        if scannable:  # as the worker binds: the panel file gives words alone
+            panel = PanelDevices()
         names = list(dict.fromkeys([*native.devices, *panel.devices]))
         scans = {(a.device, a.axis, a.role): a.variable for a in native_axes(native, self._experiment)}  # fmt: skip
-        out = []
+        out, left_out = [], []
         for name in names:
+            words = described.names(name)
             try:
-                out.append(self._native_device(name, native, panel, policy, asks, scans))  # fmt: skip
+                out.append(self._native_device(name, native, panel, policy, asks, scans, words))  # fmt: skip
             except KeyError as exc:  # the files disagree, or give no axes
                 sources.details.append(str(exc.args[0]))
-        return out, names, None if read is None else set(native.devices)
+                left_out.append(name)
+        return out, names, left_out, None if read is None else set(native.devices)
 
     def _native_device(
         self,
@@ -336,6 +342,7 @@ class DeviceList:
         policy: Any,
         asks: _Asks,
         scans: Mapping[tuple[str, Optional[str], str], str],
+        words: Any,  # Any: geecs_schemas DeviceNames
     ) -> DeviceOut:
         from geecs_bluesky.qs_client import native_profile_writes
         from geecs_core.pv_naming import DEVICE_STATUS_VARIABLE
@@ -349,11 +356,12 @@ class DeviceList:
         from geecs_schemas.screens import device_roles
 
         family, roles, axes = device_roles(name, load_families(), panel, native)
-        listed = list(roles.values())
+        # an axis the registry scans stays although the panel omits its role, which there nothing reads or writes
+        scanned = {role for device, _, role in scans if device == name}
+        listed = [roles.get(r.name, r) for r in family.roles if r.name in roles or r.name in scanned]  # fmt: skip
         prefix = device_prefix(self._experiment, name, panel)
         writable = writable_roles(family, panel.devices.get(name))
         in_profile = native_profile_writes(name, self._experiment, native, panel)
-        words = panel.names(name)
         # an alias names a scan axis: a motor's axis, or a settable by its record
         aliased = {}
         for record, alias in words.aliases.items():
@@ -368,7 +376,8 @@ class DeviceList:
             scan_as = scans.get((name, axis, role.name))
             read: Optional[str] = None
             try:
-                read = readback_pv(prefix, axis, role, roles, axes)
+                if role.name in roles:
+                    read = readback_pv(prefix, axis, role, roles, axes)
             except NoReadback:
                 if not write:
                     continue

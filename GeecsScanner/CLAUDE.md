@@ -152,12 +152,14 @@ deploy/           the unit template + DEPLOYMENT.md
   writes (`current_sp` is scanned as `current`), whatever a panel's `allow`
   says. The page's sweep and move pickers read `?scannable=true` alone
   (`static/scannables.js` orders it and resolves typed text), never the whole
-  list: that is megabytes. In that view a device is native when the registry
-  has it, the worker's rule, so a panel-only device keeps its DB names. The list holds every single value a
+  list: that is megabytes. That view follows the registry alone, the worker's
+  rule: the panel file gives words there, and neither its `omit` nor a family
+  that disagrees drops an axis; a panel-only device keeps its DB names. The list holds every single value a
   setup may write and every short one a check reads; arrays, images and
   read-only long text are not in it. While `complete` is false a source was
   never read, so a missing name is not yet wrong, nor what is listed final;
-  a device whose files disagree is left out, named in `detail`. `/api/devices` is
+  a device whose files disagree is left out of the whole list, named in
+  `left_out`, so nothing about it is proven wrong. `/api/devices` is
   another answer: the manager's bare names.
 - **Idle-only items.** A move (`mv`) and the two
   calibration plans are queue items that run by themselves the moment they
