@@ -6,7 +6,7 @@
 .kit .picks .btn[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
 .kit #names,.kit #scans{max-height:320px;overflow-y:auto;margin-top:8px}
 .kit #names button,.kit #scans button{min-height:36px}
-.kit #scans button{display:block;text-align:left}
+.kit #scans button{display:block;flex:none;text-align:left}
 .kit #scans .sub{display:block;margin:2px 0 0;text-align:left;white-space:normal}
 .kit .who{max-width:280px;margin-bottom:14px}
 .kit .findings{list-style:none;margin:0;padding:0}

@@ -106,7 +106,9 @@ def test_the_device_list_is_the_scanners(scanner: Any, root: Path) -> None:
     # what the pages' scripts read beyond the check's own fields (setup-devices.js, all-devices.js)
     assert {"description", "family"} <= set(listed["devices"][0])
     assert {d["source"] for d in listed["devices"]} == {"native", "gateway"}
-    assert {"alias", "label", "trigger"} <= set(listed["devices"][0]["variables"][0])
+    assert {"alias", "label", "trigger", "scan_as"} <= set(
+        listed["devices"][0]["variables"][0]
+    )
 
 
 def test_a_trigger_profile_is_validated_against_the_scanners_list(scanner: Any, root: Path) -> None:  # fmt: skip
@@ -129,6 +131,21 @@ def test_a_trigger_profile_is_validated_against_the_scanners_list(scanner: Any, 
     assert "setup-devices.js" in page and "devices-note" in page
     assert other["ok"] and not other["devices"]["checked"]
     assert "no scanner configured for Other" in other["devices"]["detail"]
+
+
+def test_the_scan_variables_are_validated_against_the_scanners_list(scanner: Any, root: Path) -> None:  # fmt: skip
+    http, _ = scanner
+    targets = {"z": "U_Stage:m1", "S1H": "U_S1H:Current", "jet": "U_HP_Daq:Jet pressure", "gas": "U_HP_Daq:Gas", "speed": "U_Stage:m1.velo", "gone": "U_DonD:Position"}  # fmt: skip
+    document = {"schema_version": 1, "variables": {name: {"target": t} for name, t in targets.items()}}  # fmt: skip
+    settings = Settings(configs_root=root, experiment="Bench", scanner_url=str(http.base_url))  # fmt: skip
+    with TestClient(create_app(settings, consumer_http=http)) as c:
+        part = c.get(f"/api/device-list{B}&scannable=true").json()
+        out = c.post(f"/api/validate/scan_variables{B}", json={"document": document}).json()  # fmt: skip
+    assert part == http.get("/api/device-list?scannable=true").json()
+    assert all(v["scan_as"] for d in part["devices"] for v in d["variables"])
+    checked = out["devices"]
+    assert out["ok"] and checked["checked"] and checked["judged"] == 6
+    assert [p["loc"][1] for p in checked["problems"]] == ["gas", "speed", "gone"]
 
 
 def test_save_as_preset_commits_through_the_configurators_route(committing: TestClient, origin: Path) -> None:  # fmt: skip

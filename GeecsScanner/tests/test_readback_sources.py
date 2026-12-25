@@ -1,4 +1,4 @@
-"""The production sources behind /api/settables and /api/readback, with their remotes faked."""
+"""The production source behind /api/readback, with its remote faked."""
 
 from __future__ import annotations
 
@@ -9,47 +9,6 @@ import types
 import pytest
 
 from geecs_scanner.service.readback import CaReadback
-from geecs_scanner.service.settables import DbSettables
-
-
-class _FakeDb:
-    """A GeecsDb double: fails N times, then answers."""
-
-    def __init__(self, failures: int, rows: dict) -> None:
-        self.failures, self.rows, self.calls = failures, rows, 0
-
-    def get_experiment_device_variables(self, experiment: str) -> dict:
-        self.calls += 1
-        if self.calls <= self.failures:
-            raise RuntimeError("2003: can't connect to MySQL server")
-        return self.rows
-
-
-_ROWS = {
-    "U_S1H": [
-        {
-            "name": "Current",
-            "settable": True,
-            "variabletype": "numeric",
-            "choices": None,
-            "alias": "S1H",
-            "units": "A",
-            "min": -5,
-            "max": 5,
-        }
-    ]
-}
-
-
-def test_db_settables_reports_a_failed_read_and_does_not_cache_it() -> None:
-    db = _FakeDb(failures=1, rows=_ROWS)
-    src = DbSettables("Exp", db=db)
-    first = src.settables()
-    assert first.items == [] and first.source == "db" and "MySQL" in first.detail
-    second = src.settables()  # retried, now cached
-    assert [s.name for s in second.items] == ["U_S1H:Current"] and second.detail == ""
-    src.settables()
-    assert db.calls == 2  # the success is served from the cache
 
 
 class _CaValue(float):

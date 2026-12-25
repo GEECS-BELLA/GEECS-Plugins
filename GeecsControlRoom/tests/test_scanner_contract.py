@@ -44,7 +44,6 @@ def scanner(tmp_path: Path):
         DemoQueueClient,
         DemoReadback,
         DemoResolver,
-        DemoSettables,
         demo_preflight,
     )
     from geecs_scanner.web import create_app as create_scanner_app
@@ -59,7 +58,6 @@ def scanner(tmp_path: Path):
         streams=streams,
         preflight=demo_preflight,
         version="0.0.0+test",
-        settables=DemoSettables(),
         readback=DemoReadback(manager),
         heartbeat_path=tmp_path / "scanner-heartbeat.json",
     )

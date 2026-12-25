@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any, Optional
 
 #: Kinds and raw lines told at most, and the length of one.
@@ -26,11 +27,17 @@ def parse(text: str) -> list[Line]:
     return out
 
 
-def kinds(lines: list[Line]) -> list[dict[str, Any]]:
-    """The lines alike but for their numbers and times as one, in the order they first came."""
+def kind_of(words: str) -> Optional[str]:
+    """What an IOC's lines have in common when only their numbers and times differ."""
+    return _NUMBER.sub("#", _OWN_TIME.sub("", words))
+
+
+def kinds(lines: list[Line], of: Callable[[str], Optional[str]] = kind_of) -> list[dict[str, Any]]:  # fmt: skip
+    """The lines of one kind as one, in the order they first came; ``of`` tells a line's kind, ``None`` for a line that has none."""
     found: dict[str, dict[str, Any]] = {}
     for at, words in lines:
-        kind = _NUMBER.sub("#", _OWN_TIME.sub("", words))
+        if (kind := of(words)) is None:
+            continue
         if (row := found.get(kind)) is None:
             found[kind] = {"text": words[:WIDTH], "times": 1, "first": at, "last": at}
         else:
@@ -39,13 +46,13 @@ def kinds(lines: list[Line]) -> list[dict[str, Any]]:
     return list(found.values())
 
 
-def tell(text: str, contains: Optional[str], last: int, first: int) -> dict[str, Any]:
+def tell(text: str, contains: Optional[str], last: int, first: int, of: Callable[[str], Optional[str]] = kind_of) -> dict[str, Any]:  # fmt: skip
     """The log's kinds of line and its raw lines, those with ``contains`` (case ignored) when given."""
     lines = parse(text)
     whole = len(lines)
     if contains:
         lines = [x for x in lines if contains.lower() in x[1].lower()]
-    rows = kinds(lines)
+    rows = kinds(lines, of)
     # what was said last is kept, a fault of the first day that goes on included; shown in the order it began
     newest = sorted(range(len(rows)), key=lambda n: rows[n]["last"])[-KINDS:]
     out: dict[str, Any] = {"lines_read": whole, "lines_matched": len(lines), "kinds": [rows[n] for n in sorted(newest)]}  # fmt: skip

@@ -45,6 +45,7 @@ How to work:
 - Begin with the case file and each repository's CLAUDE.md (its map of which page holds what). The case is what was found when it was reported: look at how things are now.
 - Work out what began when the trouble began. A line that repeats a thousand times is usually the consequence; the cause is one line just before it.
 - Look before you ask. Ask the person only what cannot be seen from here: lights, cables, sounds, what they did just before. When they tell you something, take it as known and go on from there.
+- When the case is about a scan (`scan`: its day and number), follow the method in GEECS-Plugins/.claude/skills/scan-issue/SKILL.md. The case holds the scan's report; `look_scans`, `look_scan`, `look_scan_log` and `look_scan_shots` read that scan and the ones around it, so compare it with one that went well.
 - Search the notes and incidents for the device's type and the error's words: it has often happened before.
 
 What to say:

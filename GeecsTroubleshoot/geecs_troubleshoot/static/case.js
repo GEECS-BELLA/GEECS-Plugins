@@ -24,6 +24,8 @@
     const reported = c.problem !== "restart"; // else a restart pressed on its own: restart.js draws it
     $("who").textContent = `${reported ? "Reported" : "Restarted"} by ${c.reporter}, ${new Date(c.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`;
     $("picked").textContent = reported ? `Picked: ${c.problem_title}` : "";
+    $("scan-page").hidden = !c.scan_url;
+    if (c.scan_url) $("scan-page").firstChild.href = c.scan_url;
     $("state").hidden = !reported;
     const done = c.status === "checked", has = (s) => c.findings.some((f) => f.state === s);
     const [state, word] = !done ? ["running", "checking"] : has("problem") ? ["failed", "problem found"]

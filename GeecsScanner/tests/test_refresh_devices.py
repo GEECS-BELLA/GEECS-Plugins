@@ -19,7 +19,7 @@ from geecs_scanner.service import ScannerService, gateway
 from geecs_scanner.service.demo import DemoGateway, DemoQueueClient
 from geecs_scanner.service.errors import ScannerError
 from geecs_scanner.service.models import ReopenIn
-from geecs_scanner.service.settables import DbSettables
+from geecs_scanner.service.device_list import DeviceList
 
 _PKG = Path(__file__).resolve().parents[1] / "geecs_scanner"
 
@@ -142,14 +142,21 @@ class _Db:
     def get_subscribed_variables(self, _expt: str) -> dict:
         return {}
 
+    def get_experiment_device_types(self, _expt: str) -> dict:
+        return {}
+
+
+def _silent(pvs: Any) -> list:
+    return [None] * len(pvs)
+
 
 def test_every_list_kept_from_the_db_is_read_again_after_a_reopen(service: ScannerService) -> None:  # fmt: skip
     db = _Db()
-    service._settables = DbSettables("Demo", db=db)
+    service._device_list = DeviceList("Demo", object(), db=db, read_ctrl=_silent)
 
     def lists() -> list[set[str]]:
         return [
-            {i.name.split(":")[0] for i in service.settables().items},
+            {d.name for d in service.device_list(scannable=True).devices},
         ]
 
     assert lists() == [{"U_Old"}]
@@ -163,16 +170,16 @@ def test_every_list_kept_from_the_db_is_read_again_after_a_reopen(service: Scann
 
 def test_a_db_down_after_a_reopen_keeps_the_lists_that_were_good() -> None:
     db = _Db()
-    source = DbSettables("Demo", db=db)
-    good = source.settables().items
+    source = DeviceList("Demo", object(), db=db, read_ctrl=_silent)
+    good = source.devices(scannable=True).devices
     source.forget()
     read, db.get_experiment_device_variables = db.get_experiment_device_variables, None  # type: ignore[method-assign,assignment]
-    out = source.settables()
-    assert out.items == good and "GEECS DB" in out.detail and "read before" in out.detail  # fmt: skip
+    out = source.devices(scannable=True)
+    assert out.devices == good and "GEECS DB" in out.detail and "read before" in out.detail  # fmt: skip
     db.devices.append("U_New")
     db.get_experiment_device_variables = read  # type: ignore[method-assign]
-    out = source.settables()  # tried again on the next request
-    assert len(out.items) == 2 and out.detail == ""
+    out = source.devices(scannable=True)  # tried again on the next request
+    assert len(out.devices) == 2 and out.detail == ""
 
 
 # ------------------------------------------------------------ the CA restart

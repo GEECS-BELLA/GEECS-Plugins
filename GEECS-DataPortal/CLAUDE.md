@@ -463,7 +463,11 @@ docs + `devices` + stepper `neighbours`/`day_runs` +
 the logbook service or null — only with `--logbook-url` and for a run of
 the portal's experiment) · `/api/run/{uid}/device?device=`
 (one device's tier/path via the same `device_kind` probe as the page) ·
-`/api/run/jump/{iso}?prefer=` (the day steppers' target as data).
+`/api/run/jump/{iso}?prefer=` (the day steppers' target as data). `/api/scan/{iso}/{number}/report`
+  is the scan's folder told by `geecs_data_utils.scan_report`, with no catalog:
+  GeecsTroubleshoot reads it, and `/api/day/{iso}`, for a case about one scan.
+  Beside it `/log` (the folder's `scan.log`) and `/shots` (its shot table in
+  parts), which GEECS-MCP's read-only server reads.
 The page and JSON routes share `PortalState.list_day` / `.neighbours` /
 `routes.common._resolved_folder` — add a page-visible fact to BOTH surfaces through
 those helpers, never to one template.  `/openapi.json` stays on (the

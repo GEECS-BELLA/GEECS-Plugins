@@ -324,7 +324,7 @@ every client (`GeecsCAGateway/PV_CONTRACT.md`) rather than inventing one.
 Status: **built** (2026-10-23) — the registry kind (`EpicsMotor`),
 `NativeMotor` / `NativeMotorAxis` (`devices/native_motor.py`), the
 namespace binding and the preset's kind-aware native set; proven on
-`simmotor1`.  Not yet: the gate grown by the movers.  Since built: the archive pass (§10) and the scanner's settables list
+`simmotor1`.  Not yet: the gate grown by the movers.  Since built: the archive pass (§10) and the scanner's scannable list
 (§10, #1467).
 Found when built: the stock `Motor` already refuses an out-of-limit
 target before the put (`MotorMoveLogic.check_move`), so nothing was added
@@ -369,7 +369,7 @@ the readback is off by more than `.RDBD` — and the cause in the failure
 text (the one failed-set log line, `log_failed_set`). A motor record
 **has** a stop: abort calls `motor_stop`.
 
-**Scanner and preflight**: the settables list, the readback (`<axis>.RBV`)
+**Scanner and preflight**: the scannable list, the readback (`<axis>.RBV`)
 and the move are §10's. As a detector a positioner is a per-row scalar
 device (§10); `_check_liveness` probes only the preset's
 device entries (`expand_preset`'s `devices`), never a sweep axis; the
@@ -402,7 +402,7 @@ Status: **built** (2026-11-03) — the registry kind (`SetpointDevice`, the
 family default `easydriver`), `NativeSetpoint` / `NativeSetpointDevice`
 (`devices/native_setpoint.py`), the namespace binding and the run gate's
 INVALID-readback judgement; proven on `eztest1-sim`. Not yet: the gate
-grown by the movers (§7's, shared), enum settables.  Since built: the scanner's settables list (§10, #1467) and the
+grown by the movers (§7's, shared), enum settables.  Since built: the scanner's scannable list (§10, #1467) and the
 panel (GeecsControlRoom's settables page).
 Found when built: a settable's setpoint record is not always `<record>:SP`
 (the FAST-PS writes `current_ramp:SP` beside `current`), so the one rule
@@ -735,12 +735,11 @@ takes the camera's list plus §9's. The client's native set must be
 `native_devices` becomes names → kind, its `scalars_only` /
 `_native_run_refusal` rules applying to detector kinds only.
 
-**The scanner's settables list** (built, #1467: GeecsScanner's
-`service/native_settables.py`). The registry, read per request through the
+**The scanner's scannable list** (built, #1467: GeecsScanner's
+`service/native_axes.py`, in its device list). The registry, read per request through the
 resolver's `resolve_native_devices` (the worker's own read), gives one row
-per motor axis and per setpoint-device settable, in the DB's row shape,
-through the same `numeric_settables` order as the DB's rows (`source`
-stays `db`). Every record name is the family file's: an axis's set role is
+per motor axis and per setpoint-device settable (`scan_as`), beside the
+DB's numeric settables. Every record name is the family file's: an axis's set role is
 the setpoint role confirmed on a readback within a tolerance (a setpoint
 device's `setpoint_role_for` each settable; a per-axis family's one such
 role, the motor's `val`), its readback that role's `readback` (`.RBV`,

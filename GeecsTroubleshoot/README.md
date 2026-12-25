@@ -1,7 +1,7 @@
 # GeecsTroubleshoot
 
-Something is wrong: an operator picks the device, the IOC or the scanner, then
-what they see. Read-only checks run at once, and the result is posted to the
+Something is wrong: an operator picks the device, the IOC, the scanner or one
+scan, then what they see. Read-only checks run at once, and the result is posted to the
 operations logbook, with a line left for what fixed it.
 
 - The operator's page: [Troubleshoot](../docs/web_services/troubleshoot.md).
@@ -19,8 +19,8 @@ GEECS_TROUBLESHOOT_PORT=8950
 and, without a front door on that box, `GEECS_TROUBLESHOOT_BIND=0.0.0.0`: the
 default is for a front door and answers nobody else. Then
 `deploy/bootstrap_host.sh --only troubleshoot`. The experiment is
-`GEECS_EXPERIMENT`; its logbook and scanner are found on this machine at their
-usual ports, and the Control Room by its own `GEECS_CONTROL_ROOM_*` keys.
+`GEECS_EXPERIMENT`; its logbook, scanner and Data Portal are found on this machine at
+their usual ports, and the Control Room by its own `GEECS_CONTROL_ROOM_*` keys.
 
 Ask what is connected (it reads, posts nothing, and exits 1 when a source that
 is set does not answer):
@@ -41,6 +41,7 @@ Each source adds evidence, and a check whose source is not set is left out:
 |---|---|---|
 | Logbook | `GEECS_TROUBLESHOOT_LOGBOOKS` (default: this box's) | nothing is posted |
 | Scanner | `GEECS_TROUBLESHOOT_SCANNERS` (default: this box's) | no scanner cases |
+| Data Portal | `GEECS_TROUBLESHOOT_PORTAL_URL` (default: this box's); it lists the scans and reads their folders. `GEECS_CONTROL_ROOM_PORTAL_URL`, its address in a browser, makes a case link to its scan | no case about one scan |
 | Control Room | `GEECS_TROUBLESHOOT_CONTROL_ROOM_URL` (default: this box's, by its port key) | a device's connection only: no values, alarms or heartbeat, no shared services |
 | Device registry | `GEECS_CONFIGS_ROOT` (the site's own key) | a device is not matched to its IOC |
 | IOC status | the Control Room's; `GEECS_TROUBLESHOOT_IOC_STATUS_FILE` names the file it reads, for when it does not answer | no IOC cases, and nothing about a device's IOC |
@@ -118,7 +119,7 @@ these two questions.
 the case in your terminal. It says what is wrong and what to do, and you can
 answer ("cable and power are fine, what next?"). It can look at anything the
 read-only GEECS-MCP server shows (states, logs, live values, hosts, history,
-the logbook) and at the facility's repos, and it can change nothing. It runs
+scans, the logbook) and at the facility's repos, and it can change nothing. It runs
 on your own machine with your own key; the page's service holds none. `--model`
 picks another model.
 
@@ -265,7 +266,8 @@ To turn it all off: empty the port and restart both.
 
 A link can name the subject and the problem; it fills the form and creates
 nothing: `/device/<name>[/<problem>]`, `/ioc/<host>/<service>[/<problem>]`
-(a shared service's host is `services`), `/scanner/<experiment>[/<problem>]`.
+(a shared service's host is `services`), `/scanner/<experiment>[/<problem>]`,
+`/scan/<experiment>[/<problem>]?day=2026-12-08&scan=11`.
 `GET /api/cases/<id>` is a whole case, `/api/cases/<id>/chat` its conversation with Claude; `GET /healthz` answers while the process
 runs.
 

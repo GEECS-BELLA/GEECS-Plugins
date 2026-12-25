@@ -19,7 +19,8 @@ module, which the page links to (``GEECS_CONFIGURATOR_CONTROL_ROOM_URL``).
   ``GET /api/setups/{name}/diff``, each ``set`` step's readback, nothing
   written.
 - **The device list is relayed** the same way (``GET /api/device-list``), for
-  the page's suggestions, a trigger profile's too; Validate reads it anew
+  the page's suggestions, a trigger profile's too (the scan variables' are its
+  scannable part, ``?scannable=true``); Validate reads it anew
   (:func:`check_draft`) and :mod:`.setup_check` judges the draft by it.
 """
 
@@ -31,7 +32,7 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
-from geecs_schemas import Setup, TriggerProfile
+from geecs_schemas import ScanVariables, Setup, TriggerProfile
 from pydantic import BaseModel, Field, ValidationError
 
 from geecs_configurator.apply import ScannerClient
@@ -161,13 +162,14 @@ def _relay(
 
 
 @router.get("/device-list")
-def device_list(request: Request, experiment: str | None = None) -> JSONResponse:
-    """The experiment's devices and their variables, the scanner's list (the step and write fields' and the capture's suggestions)."""
-    return _relay(_scanner(request, experiment)[1], "GET", "/api/device-list")
+def device_list(request: Request, experiment: str | None = None, scannable: bool = False) -> JSONResponse:  # fmt: skip
+    """The experiment's devices and their variables, the scanner's list (the step and write fields' and the capture's suggestions); ``scannable``: only what can be scanned."""
+    path = "/api/device-list?scannable=true" if scannable else "/api/device-list"
+    return _relay(_scanner(request, experiment)[1], "GET", path)
 
 
 #: The kinds whose device, variable and value are the scanner's device list's.
-DEVICE_KINDS: dict[str, type[Setup] | type[TriggerProfile]] = {"setup": Setup, "trigger_profile": TriggerProfile}  # fmt: skip
+DEVICE_KINDS: dict[str, type[Setup] | type[TriggerProfile] | type[ScanVariables]] = {"setup": Setup, "trigger_profile": TriggerProfile, "scan_variables": ScanVariables}  # fmt: skip
 
 
 def check_draft(

@@ -64,7 +64,7 @@
     formable: true, formableNote: "",
     pendingPreset: null, pendingAck: [],
     devices: [], calibration: null,
-    settables: [], settablesNote: "", readbackVar: null, readbackTimer: null,
+    scannables: [], scannablesNote: "", readbackVar: null, readbackTimer: null,
     tail: "scanlog", logFolder: null, logLines: [], consoleLines: [],
     failureShown: null
   };
@@ -74,7 +74,7 @@
   }, recalc, axisReadback);
 
   // An axis's live value for the composer, for exactly the text the payload
-  // will carry: a catalog entry reads its target, a settable's name or a typed
+  // will carry: a catalog entry reads its target, a setting's name or a typed
   // Device:Variable itself; a pseudo has no single readback (null). No alias
   // or case folding (the axis field is sent as typed). A display read only.
   function axisReadback(name) {
@@ -82,7 +82,7 @@
     if (entry && !entry.target) return null;
     var target = entry ? entry.target : (name.indexOf(":") > 0 ? name : null);
     if (!target) return Promise.resolve({ok: false, detail: "not a listed variable or Device:Variable"});
-    var units = (settableFor(target) || {}).units;
+    var units = (window.GeecsScannables.named(S.scannables, target) || {}).units;
     return api("/api/readback?variable=" + encodeURIComponent(target) + (units ? "&units=" + encodeURIComponent(units) : ""));
   }
 
@@ -699,6 +699,10 @@
       availability.hidden = !availability.textContent;
   }
 
+  // The device list's scannable part alone: the whole list is megabytes.
+  var SCANNABLE = "/api/device-list?scannable=true";
+  function takeScannables(list) { S.scannables = window.GeecsScannables.rows(list); S.scannablesNote = list.detail || ""; }
+
   function loadConfigs() {
     return Promise.all([
       api("/api/configs/presets"),
@@ -706,7 +710,7 @@
       api("/api/configs/trigger_profiles"),
       api("/api/devices").catch(function () { return []; }),
       api("/api/calibration").catch(function (e) { return { stored: false, detail: e.message }; }),
-      api("/api/settables").catch(function (e) { return { items: [], source: "?", detail: e.message }; }),
+      api(SCANNABLE).catch(function (e) { return { devices: [], detail: e.message }; }),
       api("/api/configs/optimizer_configs").catch(function (e) { return { names: [], detail: e.message }; })
     ]).then(function (res) {
       S.presets = res[0].names; S.variables = res[1]; S.triggers = res[2].names;
@@ -715,7 +719,7 @@
       optimizers.textContent = ""; optimizers.appendChild(option("", "Choose an optimizer…"));
       res[6].names.forEach(function (n) { optimizers.appendChild(option(n, n)); });
       renderOptimizerAvailability(res[6]);
-      S.settables = res[5].items || []; S.settablesNote = res[5].detail || "";
+      takeScannables(res[5]);
       renderDeviceLists(); renderCalibration(); renderIdleGates();
       renderPresetList();
       var tr = $("trig"); tr.textContent = "";
@@ -727,14 +731,14 @@
 
   function renderDeviceLists() {
     renderMoveVars(); renderDeviceList();
-    composer.variables(S.variables.filter(function (v) { return v.scannable; }).concat(S.settables));
+    composer.variables(S.variables.filter(function (v) { return v.scannable; }).concat(S.scannables));
   }
   // The lists alone, read again after a reopen: the form being filled in
   // stays as it is, a half-typed variable included. A list that cannot be
   // read keeps what was there (here on an HTTP error, in the service on a DB one).
   function loadDeviceLists() {
-    return Promise.all([api("/api/devices"), api("/api/settables"), api("/api/scan-variables")]).then(function (res) {
-      S.devices = res[0]; S.settables = res[1].items || []; S.settablesNote = res[1].detail || ""; S.variables = res[2];
+    return Promise.all([api("/api/devices"), api(SCANNABLE), api("/api/scan-variables")]).then(function (res) {
+      S.devices = res[0]; takeScannables(res[1]); S.variables = res[2];
       renderDeviceLists();
     }).catch(function (e) { showError("Reading the device lists again failed: " + e.message + " — reload the page"); });
   }
@@ -1236,9 +1240,9 @@
   function renderIdleGates() {
     var ok = idle(), why = idleTitle();
     var mvName = $("mv-var").value.trim();
-    var mvKnown = !!settableMatch(mvName);
+    var mvKnown = !!scannableMatch(mvName);
     $("btn-move").disabled = !ok || !mvKnown;
-    $("btn-move").title = mvName && !mvKnown ? "no settable named " + mvName : why;
+    $("btn-move").title = mvName && !mvKnown ? "no setting named " + mvName : why;
     var mvWord = ok ? "idle" : (why || "held");
     setChip($("mv-chip"), ok ? K.ok : K.unknown, mvWord, why);
     var twoDevices = tableDevices().length >= 2;
@@ -1269,47 +1273,27 @@
   });
 
   /* ---- devices · move */
-  // The list is every numeric settable of the experiment, aliased ones first
-  // (the DB's curated short names); the option VALUE is always the canonical
-  // Device:Variable — what the request stores. The readback beside it is the
-  // gateway's readback PV (a native axis: its own, a motor's .RBV), never the
-  // :SP echo.
-  function settableFor(name) {
-    return S.settables.filter(function (s) { return s.name === name; })[0] || null;
-  }
-  // What the user typed, resolved to a settable. The picker is an input now,
-  // so the text can be pasted off a log line or typed in the wrong case; only
-  // the canonical name is ever sent.
-  function settableMatch(text) {
-    var name = (text || "").trim();
-    if (!name) return null;
-    var exact = settableFor(name);
-    if (exact) return exact;
-    var lower = name.toLowerCase();
-    var byName = S.settables.filter(function (s) { return s.name.toLowerCase() === lower; })[0];
-    if (byName) return byName;
-    // The alias is what the labels show and what operators say out loud, so it
-    // has to resolve too — but only when it names exactly one settable; an
-    // alias the DB has put on two variables names neither.
-    var byAlias = S.settables.filter(function (s) { return (s.alias || "").toLowerCase() === lower; });
-    return byAlias.length === 1 ? byAlias[0] : null;
-  }
+  // The list is every setting a scan or a move may name, aliased ones first
+  // (scannables.js); the option VALUE is always the canonical Device:Variable —
+  // what the request stores. The readback beside it is the gateway's readback PV
+  // (a native axis: its own, a motor's .RBV), never the :SP echo.
+  function scannableMatch(text) { return window.GeecsScannables.match(S.scannables, text); }
   function renderMoveVars() {
-    // A datalist, not a bare <select>: the experiment has hundreds of numeric
-    // settables, and typing a fragment is the only sane way through them —
+    // A datalist, not a bare <select>: the experiment has hundreds of
+    // settings, and typing a fragment is the only sane way through them —
     // the same affordance the sweep composer's axis field has.  The option
     // VALUE stays the canonical Device:Variable; the alias is the label.
     var list = $("mv-variables"); list.textContent = "";
-    S.settables.forEach(function (s) {
+    S.scannables.forEach(function (s) {
       var parts = [s.alias, s.units ? "(" + s.units + ")" : ""].filter(Boolean);
       list.appendChild(option(s.name, parts.join(" · ")));
     });
     var input = $("mv-var");
-    input.disabled = !S.settables.length;
-    input.placeholder = S.settables.length ? "Choose or type Device:Variable"
-      : (S.settablesNote ? "settables unavailable" : "no numeric settables");
-    var resolved = settableMatch(input.value);
-    $("mv-hint").textContent = S.settablesNote || "";
+    input.disabled = !S.scannables.length;
+    input.placeholder = S.scannables.length ? "Choose or type Device:Variable"
+      : (S.scannablesNote ? "settings unavailable" : "no settings to move");
+    var resolved = scannableMatch(input.value);
+    $("mv-hint").textContent = S.scannablesNote || "";
     watchReadback(resolved ? resolved.name : "");
     renderIdleGates();
   }
@@ -1323,7 +1307,7 @@
     if (S.readbackTimer) { clearInterval(S.readbackTimer); S.readbackTimer = null; }
     var live = $("mv-live");
     if (!name) { live.hidden = true; return; }
-    var s = settableFor(name);
+    var s = window.GeecsScannables.named(S.scannables, name);
     $("mv-k").textContent = s && s.alias ? s.alias + " · " + name : name;
     $("mv-rb").textContent = "—"; $("mv-age").textContent = "reading…"; live.removeAttribute("data-age");
     live.hidden = false;
@@ -1336,7 +1320,7 @@
   function pollReadback(force) {
     var name = S.readbackVar;
     if (!name || (document.hidden && force !== true)) return;
-    var s = settableFor(name);
+    var s = window.GeecsScannables.named(S.scannables, name);
     api("/api/readback?variable=" + encodeURIComponent(name) + (s && s.units ? "&units=" + encodeURIComponent(s.units) : "")).then(function (r) {
       if (S.readbackVar !== name) return;
       var v = $("mv-rb"); v.textContent = "";
@@ -1355,7 +1339,7 @@
   }
   ["change", "input"].forEach(function (ev) {
     $("mv-var").addEventListener(ev, function () {
-      var match = settableMatch(this.value);
+      var match = scannableMatch(this.value);
       // on commit, show the user the canonical name their text resolved to
       if (match && ev === "change" && this.value !== match.name) this.value = match.name;
       watchReadback(match ? match.name : "");
@@ -1374,7 +1358,7 @@
     setInvalid("mv-val", bad);
     if (bad) return;
     $("btn-move").disabled = true;
-    var picked = settableMatch($("mv-var").value);
+    var picked = scannableMatch($("mv-var").value);
     if (!picked) { renderIdleGates(); return; }
     post("/api/move", { variable: picked.name, value: v, operator: operator() })
       .then(function (out) { $("mv-note").textContent = "Queued: " + out.summary + " (" + out.reference + ")"; refreshQueue(); })

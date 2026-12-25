@@ -46,7 +46,7 @@ async def target(reads: Reads, case: Case) -> Target:
     service, where = "", ""
     if case.subject.kind == "ioc":
         where, _, service = case.subject.name.partition("/")
-    if case.subject.kind == "scanner" or where == SHARED:
+    if case.subject.kind in ("scanner", "scan") or where == SHARED:
         raise NotHere("not an IOC")
     devices: list[str] = []
     experiments = []

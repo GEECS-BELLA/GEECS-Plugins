@@ -36,12 +36,19 @@ experiment can use now, whether each runs on EPICS or LabVIEW, its type and
 whether it is connected. Find one by name, type or description, or show only
 one of the two. The button at the end of a row opens the device's variables:
 what each reads as and what it can be set to, in the words a setup's step
-takes. It needs the experiment's scanner, which keeps the list, and it changes
+takes, and whether it can be scanned, by what name if not this one (a supply's
+`current_sp` is scanned as `current`). Only a number can be scanned: a LabVIEW
+one always, an EPICS one once its device lists it under **EPICS devices for
+scanning**, where the device's type allows it. It needs the experiment's scanner, which keeps the list, and it changes
 nothing. A LabVIEW device is listed when it is enabled in the GEECS database;
 after a change there, press **Refresh devices…** on the scanner's page, then
 **Read again** here.
 
 ![All devices, found by a word](assets/configurator_04_devices.png)
+
+A **scan variables** target offers the same settings, by the name a scan gives
+them; type any fragment of the device, the variable or its alias. **Validate**
+says which targets no scan can use, and what it would take. It refuses no save.
 
 Devices run from LabVIEW come from the GEECS database, not from here. An
 experiment with no EPICS devices of its own has nothing under **EPICS

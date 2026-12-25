@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Kind = Literal["device", "ioc", "scanner"]
+Kind = Literal["device", "ioc", "scanner", "scan"]
 #: The ``problem`` of a case that nobody reported: a restart pressed on its own.
 ONLY_RESTART = "restart"
 
@@ -19,12 +20,20 @@ def named(value: str) -> str:
     return name
 
 
+def day_and_number(scan: str) -> tuple[dt.date, int]:
+    """A scan's day and number from ``2026-12-08/11``; ``ValueError``: it is not one."""
+    day, _, number = scan.partition("/")
+    if not re.fullmatch(r"[1-9]\d{0,4}", number, re.ASCII):
+        raise ValueError("not a scan's day and number")
+    return dt.date.fromisoformat(day), int(number)
+
+
 class Subject(BaseModel):
     """What has the problem.
 
     ``name`` is a device's GEECS name, ``<host>/<service>`` for an IOC
     (``services/<title>`` for a shared service), an experiment's id for its
-    scanner.
+    scanner, and for a scan, which the case's ``scan`` names.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -87,7 +96,7 @@ class Case(BaseModel):
     id: str
     subject: Subject
     problem: str
-    #: The queue item of the scan picked, for a scanner problem about one.
+    #: The scan picked, for a case about one: its day and number, ``2026-12-08/11``.
     scan: Optional[str] = None
     experiment: str
     reporter: str

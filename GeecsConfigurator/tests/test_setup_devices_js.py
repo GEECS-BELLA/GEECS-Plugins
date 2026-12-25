@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from geecs_schemas import Setup, TriggerProfile
+from geecs_schemas import ScanVariables, Setup, TriggerProfile
 from geecs_web_theme import static_dir
 from geecs_web_theme.testing import node_available
 
@@ -24,7 +24,7 @@ def _node(harness: str, *scripts: Path) -> dict:
         pytest.skip("node not available")
     from geecs_scanner.service.demo import demo_device_list
 
-    stdin = json.dumps([demo_device_list().devices().model_dump(mode="json"), Setup.model_json_schema(), TriggerProfile.model_json_schema()])  # fmt: skip
+    stdin = json.dumps([demo_device_list().devices().model_dump(mode="json"), Setup.model_json_schema(), TriggerProfile.model_json_schema(), ScanVariables.model_json_schema()])  # fmt: skip
     done = subprocess.run(["node", "-e", harness, *map(str, scripts)], input=stdin, capture_output=True, text=True, timeout=60)  # fmt: skip
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
@@ -176,7 +176,7 @@ function el(tag) {
   return n;
 }
 const walk = (n, f, out = []) => { if (f(n)) out.push(n); n.children.forEach((c) => walk(c, f, out)); return out; };
-const [L, S, P] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const [L, S, P, V] = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const nodes = {}, body = el("body"); body.dataset = { root: "", kind: "setup", id: "s.yaml", experiment: "Bench" };
 const $ = (sel) => nodes[sel] || (nodes[sel] = el("div"));
 global.document = { body, createElement: el, createTextNode: (t) => Object.assign(el("#text"), { _t: t }), getElementById: (i) => (i === "operator" ? $("#operator") : null), querySelector: (s) => (s === ".save-row" || s.includes("[aria-current]") ? null : $(s)) };
@@ -414,3 +414,61 @@ def test_a_trigger_profiles_page_offers_and_judges_its_writes() -> None:
     assert "not checked: no scanner configured for Bella" in page["unchecked"]
     # what is sent is the text the worker writes, never a number
     assert page["sent"] == {"OFF": [{"device": "U_S1H", "variable": "current_sp", "value": "3"}]}  # fmt: skip
+
+
+_VARIABLES_PAGE = (
+    _DOM
+    + r"""
+body.dataset.kind = "scan_variables"; body.dataset.id = "scan_variables.yaml";
+const DOC = { schema_version: 1, variables: { "Jet z": { target: "U_Stage:m1", kind: "motor" } } };
+let answer = null;
+const reads = [];
+global.fetch = (url) => {
+  const path = url.split("?")[0];
+  const FIXED = { "/api/schema/scan_variables": V, "/api/kinds": [{ kind: "scan_variables", consumers: [], dry_run: "none", deletable: false }], "/api/documents/scan_variables/scan_variables.yaml": { document: DOC, etag: "e", read_only: false, path: "p", errors: [] }, "/api/device-list": L, "/api/validate/scan_variables": answer };
+  if (path === "/api/device-list") reads.push(url);
+  const b = path in FIXED ? FIXED[path] : "";
+  return Promise.resolve({ ok: true, status: 200, headers: { get: (k) => (k === "content-type" ? "application/json" : null) }, json: () => Promise.resolve(b), text: () => Promise.resolve(JSON.stringify(b)) });
+};
+const settle = () => new Promise((r) => setTimeout(r, 5));
+async function validate(devices) {
+  answer = { ok: true, errors: [], devices: Object.assign({ checked: true, problems: [], warnings: [], detail: "", judged: 1, applied: [] }, devices) };
+  $("#validate").on.click(); await settle();
+  return $("#result").textContent;
+}
+require(process.argv[4]);
+(async () => {
+  await settle();
+  for (let shut; (shut = walk($("#form"), (n) => n.attrs["aria-expanded"] === "false")[0]); ) shut.on.click();
+  const field = walk($("#form"), (n) => n.attrs["data-path"] === "variables.Jet z.target")[0], input = walk(field, (n) => n.tagName === "INPUT")[0];
+  input.on.focus();
+  const out = { reads, note: $("#devices-note").textContent, hint: walk(field, (n) => n.attrs.class === "hint")[0].textContent };
+  out.offered = walk(field, (n) => n.tagName === "OPTION").map((n) => [n.attrs.value, n.textContent]);
+  out.found = await validate({ problems: [{ loc: ["variables", "Jet z", "target"], msg: "it cannot be scanned" }] });
+  out.fine = await validate({});
+  out.unchecked = await validate({ checked: false, detail: "no scanner configured for Bella" });
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+)
+_SCRIPTS = (static_dir() / "form.js", _STATIC / "embed.js", _STATIC / "setup-devices.js", _STATIC / "configurator.js")  # fmt: skip
+
+
+def test_a_scan_variables_target_is_offered_what_can_be_scanned_and_judged() -> None:
+    page = _node(_VARIABLES_PAGE, *_SCRIPTS)
+    assert page["reads"] == ["/api/device-list?experiment=Bench&scannable=true"]
+    # the whole list here: what cannot be scanned is left out by the page as well
+    assert [name for name, _ in page["offered"]] == ["U_HP_Daq:Jet pressure", "U_S1H:current", "U_S2H:current", "U_Stage:m1"]  # fmt: skip
+    assert dict(page["offered"])["U_Stage:m1"].startswith("Jet_Z (mm) · Jet stage.")
+    assert page["hint"].startswith("Jet_Z (mm)") and page["note"] == ""
+    assert "Jet z, target: it cannot be scanned" in page["found"]
+    assert "A save is not refused" in page["found"] and "step" not in page["fine"]
+    assert "each of the 1 scan variable(s)" in page["fine"]
+    assert "not checked: no scanner configured for Bella" in page["unchecked"]
+
+
+def test_an_older_scanners_list_offers_no_target_and_says_why() -> None:
+    older = _VARIABLES_PAGE.replace("const DOC =", "L.devices.forEach((d) => d.variables.forEach((v) => delete v.scan_as));\nconst DOC =", 1)  # fmt: skip
+    page = _node(older, *_SCRIPTS)
+    assert "older version" in page["note"] and "what can be scanned" in page["note"]
+    assert page["offered"] == []

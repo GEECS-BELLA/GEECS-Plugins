@@ -57,7 +57,7 @@ without a worker.
 | `GET /api/configs/presets/{name}` | one preset document |
 | `GET /api/scan-variables` | the catalog with `kind`, `scannable` and the `reason` when not (a reference the worker's device tree lacks) |
 | `GET /api/devices` | every device reference the manager resolves |
-| `GET /api/device-list` | every device, native and LabVIEW, with its variables: the name a setup stores and its other spellings, alias, units, limits, options, `writable`, `set_as` (the variable a set by a readback's name writes), `hazard`, the setpoint PV and the readback PV (`null`: written only, as a stop), and whether the device is connected (`null`: not known); `complete` is false while a source has never been read, and `detail` says why a part is missing. For any picker or validator |
+| `GET /api/device-list` | every device, native and LabVIEW, with its variables: the name a setup stores and its other spellings, alias, units, limits, options, `writable`, `set_as` (the variable a set by a readback's name writes), `hazard`, `scan_as` (the name a scan or a move gives it, `null`: it cannot be scanned), the setpoint PV and the readback PV (`null`: written only, as a stop), and whether the device is connected (`null`: not known); `complete` is false while a source has never been read, and `detail` says why a part is missing. For any picker or validator. `?scannable=true`: only the variables with a `scan_as` (the scan page's two pickers), without asking whether a device is connected |
 | `POST /api/preflight` | validate + pre-check a preset; submits nothing |
 | `POST /api/submit` | `{preset, acknowledged[], operator, clear_pending, append}` → the queued item (`append`: behind a started queue only); records the interlock configuration the server runs as `md.geecs.interlocks` |
 | `GET /api/interlocks` | The interlock server's running and saved configurations (`enabled` false without `--interlocks-url`; `failed` when it does not answer or serves another experiment) |
@@ -65,7 +65,6 @@ without a worker.
 | `POST /api/pause` · `/resume` · `/stop` · `/clear` | the verbs |
 | `POST /api/queue/start` | start a stopped queue: the waiting items run, front first |
 | `DELETE /api/queue/{uid}` | remove one waiting item (409 for the running one, 404 for an unknown uid) |
-| `GET /api/settables` | every numeric settable of the experiment — the GEECS DB's and the native IOCs' scan axes (`native_devices.yaml`: a supply's settables, a motor's axes, units and limits from the records) — aliased first; the value is the canonical `Device:Variable` |
 | `GET /api/readback?variable=&units=` | one live reading of the **readback** PV (never `:SP`), the gateway's or a native device's own (a scan axis, a family role, `<axis>.<role>`): value, stamp, age; `ok: false` with the reason in `detail` when nothing answers, the value is marked INVALID (a disconnected device's held value) or a native device has no such name |
 | `POST /api/move` | `{variable, value, operator}` → one `mv` queue item; idle-only (409 while a plan runs or anything waits) |
 | `GET /api/setups/{name}/diff` | each write of a setup against its live readback (`will_change`, `difference`); nothing written (the configurator's diff). No route applies a setup: the Control Room's setups page does, through Canopy |

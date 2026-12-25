@@ -31,6 +31,13 @@ async def _scanner(reads: Reads, exp: Experiment) -> str:
     return exp.scanner_url
 
 
+async def _portal(reads: Reads) -> str:
+    said = await reads.json("the Data Portal", f"{reads.settings.portal_url}/health")
+    if said.get("ok") is False:
+        raise Unread(f"it cannot list the scans ({said.get('catalog')})")
+    return reads.settings.portal_url
+
+
 async def _devices(reads: Reads, exp: Experiment) -> str:
     roster = await reads.roster(exp)
     if roster.problem:
@@ -110,6 +117,8 @@ async def survey(settings: Settings, reads: Reads) -> list[Row]:
             _row(f"{exp.name} device registry", _registry(reads, exp), "a device is not matched to its IOC"),
         ]  # fmt: skip
     rows += [
+        _row("Data Portal", _portal(reads), "no case about one scan"),
+        _row("Data Portal links", _address(settings.portal_browser_url), "a case does not link to its scan"),
         _row("Control Room", _control_room(reads), "a device's connection only: no values, alarms or heartbeat"),
         _row("IOC status", _iocs(reads), "no IOC cases, and nothing about a device's IOC"),
         _row("IOC logs", _logs(reads), "nothing an IOC printed"),

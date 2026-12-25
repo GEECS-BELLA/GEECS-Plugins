@@ -42,7 +42,6 @@ def build_service(
             DemoReadback,
             DemoResolver,
             DemoPresets,
-            DemoSettables,
             demo_device_list,
             demo_preflight,
         )
@@ -60,7 +59,6 @@ def build_service(
             portal_url=portal_url,
             configurator_browser_url=configurator_browser_url,
             control_room_browser_url=control_room_browser_url,
-            settables=DemoSettables(),
             readback=DemoReadback(client),
             presets=DemoPresets(resolver),
             interlocks=DemoInterlocks(),
