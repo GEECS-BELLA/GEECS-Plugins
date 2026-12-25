@@ -103,6 +103,9 @@ class Case(BaseModel):
     created_at: dt.datetime
     status: Literal["checking", "checked"] = "checking"
     findings: list[Finding] = []
+    #: Who pressed to post it, and when; ``None``: nobody has, and it is not posted.
+    post_by: Optional[str] = None
+    post_at: Optional[dt.datetime] = None
     entry_id: Optional[str] = None
     #: Why the post is not in the logbook; it is tried again.
     post_problem: str = ""
@@ -112,5 +115,5 @@ class Case(BaseModel):
 
     @property
     def owed(self) -> bool:
-        """Whether the logbook is still to get the report; a restart pressed on its own has none."""
-        return self.entry_id is None and self.problem != ONLY_RESTART
+        """Whether the logbook is still to get the report: only once somebody pressed to post it."""
+        return self.post_by is not None and self.entry_id is None

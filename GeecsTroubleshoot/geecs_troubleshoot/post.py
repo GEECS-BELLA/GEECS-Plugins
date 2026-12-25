@@ -142,7 +142,7 @@ class Logbook:
 
     async def post(self, exp: Experiment, case: Case, browser_url: str = "") -> str:
         """Create the case's entry in the operations book, once."""
-        return await self._create(exp, case, f"Case {case.id}", case.created_at, case.reporter, body(case, browser_url))  # fmt: skip
+        return await self._create(exp, case, f"Case {case.id}", case.created_at, case.post_by or case.reporter, body(case, browser_url))  # fmt: skip
 
     async def post_restart(self, exp: Experiment, case: Case, n: int, browser_url: str = "") -> str:  # fmt: skip
         """Create the entry of the case's restart ``n``, once."""

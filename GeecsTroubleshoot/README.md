@@ -1,8 +1,8 @@
 # GeecsTroubleshoot
 
 Something is wrong: an operator picks the device, the IOC, the scanner or one
-scan, then what they see. Read-only checks run at once, and the result is posted to the
-operations logbook, with a line left for what fixed it.
+scan, then what they see. Read-only checks run at once, and a second button posts the
+result to the operations logbook, with a line left for what fixed it.
 
 - The operator's page: [Troubleshoot](../docs/web_services/troubleshoot.md).
 - The rules for changing it: [CLAUDE.md](CLAUDE.md).

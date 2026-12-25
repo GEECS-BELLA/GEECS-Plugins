@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 import socketserver
@@ -18,6 +19,7 @@ from conftest import CAMERA, LOGBOOK, PUMP, ROOM, SCANNER, finished, report
 from geecs_web_theme.testing import node_available
 
 from geecs_troubleshoot import desk, doctor
+from geecs_troubleshoot.post import Logbook
 from geecs_troubleshoot.reads import Reads
 
 STATUS = f"{SCANNER}/api/status"
@@ -241,6 +243,29 @@ def test_a_known_outcome_outlives_this_service(facility, helper, page, serve, mo
     page.__exit__(None, None, None)
     last = ended(serve(GEECS_TROUBLESHOOT_RESTART_SOCKET=helper.path), id)
     assert (last["state"], last["after"]) == ("done", [])
+
+
+def test_a_report_posted_while_its_restart_is_waits_for_no_round(facility, helper, serve, monkeypatch):  # fmt: skip
+    # RETRY_S is a minute: only the work under way can post it in time
+    client = serve(GEECS_TROUBLESHOOT_RESTART_SOCKET=helper.path)
+    id = report(client, "device", CAMERA, "not-sure").json()["id"]
+    while client.get(f"/api/cases/{id}").json()["status"] != "checked":
+        time.sleep(0.02)
+    real, begun, go = Logbook.post_restart, threading.Event(), threading.Event()
+
+    async def slow(*args):
+        begun.set()
+        while not go.is_set():
+            await asyncio.sleep(0.01)
+        return await real(*args)
+
+    monkeypatch.setattr(Logbook, "post_restart", slow)
+    press(client, id)
+    assert begun.wait(10)
+    client.post(f"/api/cases/{id}/post", json={"by": "Ada"})
+    go.set()
+    assert finished(client, id)["entry_id"] and ended(client, id)["entry_id"]
+    assert len(entries(facility)) == 2
 
 
 def test_a_camera_that_refused_is_told_so_in_the_logbook(facility, helper, page):

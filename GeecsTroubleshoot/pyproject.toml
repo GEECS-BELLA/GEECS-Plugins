@@ -1,7 +1,7 @@
 [tool.poetry]
 name = "geecs-troubleshoot"
 version = "0.1.0"
-description = "Click what is wrong: read-only checks on a device, an IOC, a scanner or a scan, posted to the operations logbook"
+description = "Click what is wrong: read-only checks on a device, an IOC, a scanner or a scan, and a logbook post when asked"
 authors = ["GEECS-BELLA"]
 readme = "README.md"
 packages = [{ include = "geecs_troubleshoot" }]

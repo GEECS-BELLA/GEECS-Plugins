@@ -33,7 +33,7 @@ class Store:
         return "|".join((case.experiment, case.subject.kind, case.subject.name, case.problem, case.scan or ""))  # fmt: skip
 
     def save(self, case: Case) -> None:
-        """Write the case; it stays ``open`` until it is checked and posted, its restarts too."""
+        """Write the case; it stays ``open`` until it is checked, and posted if asked, its restarts too."""
         unfinished = case.status == "checking" or case.owed or any(r.owed or not r.over for r in case.restarts)  # fmt: skip
         row = (case.id, self.key(case), case.created_at.astimezone(dt.timezone.utc).isoformat(), int(unfinished), case.model_dump_json())  # fmt: skip
         with self._db:

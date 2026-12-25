@@ -54,6 +54,86 @@ def test_a_device_report_is_checked_and_posted(facility, serve):
     assert f"https://door.test/troubleshoot/cases/{case['id']}" in entry["body_md"]
 
 
+def checked(client, id: str) -> dict:
+    """The case once it is checked, with nothing pressed."""
+    for _ in range(200):
+        if (case := client.get(f"/api/cases/{id}").json())["status"] == "checked":
+            return case
+        time.sleep(0.02)
+    raise AssertionError(case)
+
+
+def test_a_check_posts_nothing_until_somebody_presses(facility, serve, monkeypatch):
+    monkeypatch.setattr(desk, "RETRY_S", 0.02)
+    client = serve()
+    id = report(client, "device", CAMERA, "frozen").json()["id"]
+    case = checked(client, id)
+    time.sleep(0.2)  # rounds of the retry
+    assert case["findings"] and (case["entry_id"], case["post_by"]) == (None, None)
+    assert facility.posts == 0 and entries(facility) == []
+    # by who posts, who need not be who reported; pressed again, it is the same post
+    for by in ("Grace", "Bob"):
+        sent = client.post(f"/api/cases/{id}/post", json={"by": by})
+        assert (sent.status_code, sent.json()["post_by"]) == (202, "Grace")
+    finished(client, id)
+    [entry] = entries(facility)
+    assert (entry["author"], facility.posts) == ("Grace", 1)
+
+
+def test_a_late_post_the_logbook_refuses_is_tried_for_a_day_of_its_own(facility, serve, monkeypatch):  # fmt: skip
+    monkeypatch.setattr(desk, "RETRY_S", 0.03)
+    real, clock, refused = facility.logbook_transport(), [dt.datetime.now().astimezone()], []  # fmt: skip
+
+    class Door(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request):
+            if not refused:
+                refused.append(1)
+                return httpx.Response(422, request=request)
+            return await real.handle_async_request(request)
+
+    monkeypatch.setattr(facility, "logbook_transport", Door)
+    client = serve(now=lambda: clock[0])
+    id = report(client, "device", CAMERA, "error").json()["id"]
+    checked(client, id)
+    clock[0] += desk.GIVE_UP * 2
+    client.post(f"/api/cases/{id}/post", json={"by": "Ada"})
+    for _ in range(100):
+        if client.get(f"/api/cases/{id}").json()["entry_id"]:
+            break
+        time.sleep(0.02)
+    assert refused and facility.posts == 1
+
+
+def test_a_case_that_cannot_be_posted_says_so(facility, serve):
+    from geecs_troubleshoot.store import Store
+
+    client = serve()
+    store = Store(facility.root / "state/cases.db")
+    base = {"experiment": "Lab", "reporter": "Ada", "created_at": dt.datetime.now().astimezone()}  # fmt: skip
+    ioc = Subject(kind="ioc", name="host1/lab-cam1")
+    store.save(Case(id="busy", subject=ioc, problem="not-sure", **base))
+    store.save(Case(id="alone", subject=ioc, problem="restart", status="checked", **base))  # fmt: skip
+    store.close()
+    for id, by, code in (("busy", "Ada", 409), ("alone", "Ada", 404), ("none", "Ada", 404), ("busy", " ", 422)):  # fmt: skip
+        assert client.post(f"/api/cases/{id}/post", json={"by": by}).status_code == code
+    assert facility.posts == 0
+
+
+@pytest.mark.skipif(not node_available(), reason="node is not installed")
+def test_the_case_page_offers_the_post_and_then_follows_it():
+    here = Path(__file__).parent
+    case = {"id": "x", "title": "cam", "problem": "error", "problem_title": "Error", "reporter": "Ada", "created_at": "2030-01-01T10:00:00Z", "findings": [], "entry_id": None, "entry_url": "", "scan_url": "", "post_by": None, "post_problem": "", "refused": False}  # fmt: skip
+    asked = case | {"status": "checked", "post_by": "Ada"}
+    says = [case | {"status": "checking"}, case | {"status": "checked"}, asked, asked | {"entry_id": "e1"}]  # fmt: skip
+    done = subprocess.run(["node", here / "case_page.js", here.parent / "geecs_troubleshoot/static/case.js"], input=json.dumps(says), capture_output=True, text=True, timeout=20)  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    checking, offered, posting, posted = json.loads(done.stdout)
+    assert (checking["form"], checking["waits"]) == (False, True)
+    assert (offered["form"], offered["waits"]) == (True, False)
+    assert (posting["form"], posting["waits"], posting["sent"]) == (False, True, {"by": "Ada"})  # fmt: skip
+    assert (posted["form"], posted["waits"]) == (False, False) and "Posted" in posted["text"]  # fmt: skip
+
+
 def test_only_the_logbook_is_written(facility, serve):
     client = serve()
     for kind, name in (("device", CAMERA), ("ioc", "host1/lab-cam1"), ("ioc", "services/Scanner"), ("scanner", "lab")):  # fmt: skip
@@ -804,7 +884,7 @@ def test_outside_words_cannot_tag_or_mark_up_a_post():
 @pytest.mark.parametrize("path", ["/", f"/device/{CAMERA}/frozen", "/ioc/host1/lab-cam1", "/scanner/lab/failed"])  # fmt: skip
 def test_a_link_prefills_and_creates_nothing(facility, serve, path):
     page = serve().get(path)
-    assert page.status_code == 200 and "Check it and post" in page.text
+    assert page.status_code == 200 and ">Check it<" in page.text
     assert facility.posts == 0
 
 

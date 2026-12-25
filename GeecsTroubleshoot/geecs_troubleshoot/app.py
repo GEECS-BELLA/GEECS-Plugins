@@ -1,7 +1,7 @@
 """The app: the page, a case's page, and the API under them.
 
 A page address names a path (``/device/<name>/<problem>``) and creates nothing;
-``POST /api/cases`` alone does. ``GET /api/cases/<id>`` is the whole case.
+``POST /api/cases`` alone does, and it posts nothing: ``.../post`` does. ``GET /api/cases/<id>`` is the whole case.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from geecs_troubleshoot import restart
 from geecs_troubleshoot.desk import Desk
-from geecs_troubleshoot.models import Case, Subject, day_and_number, named
+from geecs_troubleshoot.models import ONLY_RESTART, Case, Subject, day_and_number, named
 from geecs_troubleshoot.paths import PROBLEMS, problem_title
 from geecs_troubleshoot.post import Logbook, subject_title
 from geecs_troubleshoot.reads import NotHere, Reads, Unread
@@ -67,8 +67,8 @@ class Report(BaseModel):
         return self
 
 
-class RestartIn(BaseModel):
-    """What the restart button sends."""
+class PressIn(BaseModel):
+    """What a button on a case sends: who pressed it."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -76,8 +76,8 @@ class RestartIn(BaseModel):
     _named = field_validator("by")(named)
 
 
-class RestartAloneIn(RestartIn):
-    """What it sends with no case: also the press's own id, the same when it is sent again."""
+class RestartAloneIn(PressIn):
+    """What the restart button sends with no case: also the press's own id, the same when it is sent again."""
 
     id: str = Field(pattern=r"^[0-9a-f]{10,32}$")
 
@@ -198,6 +198,20 @@ def _api(app: FastAPI, settings: Settings, subjects: Subjects, desk: Desk, store
         return _shown(settings, desk, case)
 
 
+def _posts(app: FastAPI, settings: Settings, desk: Desk, store: Store) -> None:
+    """The post of a case, which only a press makes."""
+
+    @app.post("/api/cases/{id}/post", status_code=202)
+    async def post(id: str, body: PressIn) -> CaseOut:
+        """Post the checked case to the logbook; the case says how it goes."""
+        case = store.get(id)
+        if case is None or case.problem == ONLY_RESTART:
+            raise HTTPException(404, f"no report {id}")
+        if case.status != "checked":
+            raise HTTPException(409, "It is still being checked")
+        return _shown(settings, desk, desk.post(case, body.by))
+
+
 async def _offer(desk: Desk, case: Case) -> dict[str, Any]:
     """Whether the case's IOC may be restarted now, and what to say before it is; else why not."""
     try:
@@ -241,7 +255,7 @@ def _restarts(app: FastAPI, settings: Settings, desk: Desk, store: Store) -> Non
         return await _offer(desk, desk.unreported(f"{host}/{service}"))
 
     @app.post("/api/cases/{id}/restart", status_code=202)
-    async def press(id: str, body: RestartIn) -> CaseOut:
+    async def press(id: str, body: PressIn) -> CaseOut:
         """Restart it; the case's ``restarts`` say how it goes."""
         case, exp = known(id)
         return await _begun(settings, desk, desk.restart(exp, case, body.by))
@@ -284,6 +298,7 @@ def create_app(
     _pages(app, make_templates(_PKG / "templates"), store, bool(settings.chat_url))
 
     _api(app, settings, subjects, desk, store, now)
+    _posts(app, settings, desk, store)
     if settings.chat_url:
         add_chat(app, settings.chat_url, lambda id: _shown(settings, desk, c) if (c := store.get(id)) else None, chat_transport)  # fmt: skip
     _restarts(app, settings, desk, store)

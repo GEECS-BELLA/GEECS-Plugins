@@ -63,7 +63,7 @@ Runbook column is the runbook index, with `docs/platform/site_profile.md`
 | `GeecsControlRoom/` | control | The facility's front page, and the device pages, presets and setups over Canopy (`geecs-control-room`, :8700), and the YAML screen renderer; new control screens go to GeecsScreens |
 | `GeecsArchiver/` | platform | The EPICS Archiver Appliance's deploy recipe and `geecs-archiver`, which derives the archive set (GEECS DB + native-device registry) and reconciles the appliance |
 | `GEECS-Interlocks/` | platform | Software interlock server (`geecs-interlocks serve`): reports SAFE / WARNING to Master Control and the shot gate, never acts on devices; fail-safe; a web page with Arm and Reload (site-set port) |
-| `GeecsTroubleshoot/` | platform | "What is wrong?" (`geecs-troubleshoot`, :8950): an operator picks a device, an IOC or a scanner and a problem, read-only checks run, the result is posted to the operations logbook. Reads over HTTP with GET alone; its one write is the entry |
+| `GeecsTroubleshoot/` | platform | "What is wrong?" (`geecs-troubleshoot`, :8950): an operator picks a device, an IOC or a scanner and a problem, read-only checks run, and a second press posts the result to the operations logbook. Reads over HTTP with GET alone; its one write is the entry |
 | `GEECS-MCP/` | platform | MCP server for AI agents, a thin HTTP client of the scanner, portal and logbook (`mcp-is-a-client`); its contract tests gate merges. `--read-only` is a second server for finding faults: no write or halt tool, and look tools that also read the IOC hosts over ssh |
 | `LogMaker4GoogleDocs/` | legacy | Google Docs/Drive log uploader, being replaced by `GeecsLogbook/`; don't extend |
 

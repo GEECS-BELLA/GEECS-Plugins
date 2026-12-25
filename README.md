@@ -58,7 +58,7 @@ teams: a monorepo of independent Python packages managed by
 |---|---|---|
 | `GeecsArchiver/` | Deploy recipe for the EPICS Archiver Appliance and the tool that derives its archive set | `geecs-archiver` |
 | `GEECS-Interlocks/` | Software interlock server: reports SAFE / WARNING to Master Control and the shot gate, never acts on devices; web page with Arm and Reload | `geecs-interlocks serve` |
-| `GeecsTroubleshoot/` | Click what is wrong with a device, an IOC or a scanner: read-only checks run and are posted to the operations logbook | `geecs-troubleshoot`, :8950 |
+| `GeecsTroubleshoot/` | Click what is wrong with a device, an IOC or a scanner: read-only checks run, and a second press posts them to the operations logbook | `geecs-troubleshoot`, :8950 |
 | `GEECS-MCP/` | MCP server for AI agents, a thin HTTP client of the scanner, portal and logbook; `--read-only` finds faults by looking alone | `python -m geecs_mcp` |
 
 **Legacy.**
