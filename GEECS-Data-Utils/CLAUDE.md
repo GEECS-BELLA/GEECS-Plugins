@@ -20,7 +20,7 @@ geecs_data_utils/
                                #   floats), read_scan_info_sections (every section,
                                #   one parse, interpolation off) + scan_log_variables
                                #   (the [Scan Log] list old scans carry), scan_type_name
-                               #   (its [Scan Type] stamp), is_noscan,
+                               #   (the scanner's [Scan Type] stamp), is_noscan,
                                #   classify_end_info, scan_start_time (the
                                #   start-time ladder) + LABVIEW_EPOCH_OFFSET — the one
                                #   home the portal, logbook and

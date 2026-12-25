@@ -250,6 +250,7 @@ class TestTheDayPage:
         client = TestClient(create_app("Undulator", base_directory=day))
         html = client.get(f"/day/{DAY.isoformat()}").text
         assert "Start values · first shot" in html
+        assert "on a scan's recorded list" in html  # the legend, on a day with one
         assert ">14.23<" in html.replace("\n", "").replace(" ", "")
         assert "not recorded" in html  # U_Gone:x
         assert "recording — the values arrive when the scan closes" in html  # Scan003
