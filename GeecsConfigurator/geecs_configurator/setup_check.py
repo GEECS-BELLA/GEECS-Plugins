@@ -1,4 +1,4 @@
-"""A setup's steps, or a trigger profile's writes, against the devices as the scanner lists them (``GET /api/device-list``): pure, no request made here.
+"""A setup's steps, a trigger profile's writes, or the scan variables' targets, against the devices as the scanner lists them (``GET /api/device-list``): pure, no request made here.
 
 - A **problem** is a step that cannot do what it says: a name the list does
   not hold, a set on something read only, a check on something with no
@@ -24,6 +24,12 @@ a device the worker still writes through the gateway while the list has its
 EPICS names. The scanner's preflight, which a save asks, refuses a role or a
 kind of value the worker cannot load; the states' names, the limits and the
 LabVIEW devices are judged here alone.
+
+A scan variable's target is right when the worker binds it: the list's
+``scan_as``, the device and the variable matched as the worker matches them
+(:func:`_binding`, ``normalize_component``), so another case of a variable is
+no finding. A catalogue is not a run, so a device disconnected now is none
+either.
 """
 
 from __future__ import annotations
@@ -34,6 +40,7 @@ from typing import Literal
 
 from geecs_core.pv_naming import normalize_component
 from geecs_schemas import (
+    ScanVariables,
     Setup,
     SetupApplyStep,
     SetupCheckStep,
@@ -64,6 +71,8 @@ class Variable(BaseModel):
     set_as: str | None
     #: Not given at all by an older scanner, which a profile alone needs.
     trigger: Literal["word", "number", "command"] | None = None
+    #: The same, for the scan variables.
+    scan_as: str | None = None
     readback_pv: str | None
 
 
@@ -83,6 +92,8 @@ class DeviceList(BaseModel):
     devices: list[Device]
     complete: bool
     detail: str
+    #: Devices it names without their variables: nothing there is proven wrong.
+    left_out: list[str] = []
 
 
 class Finding(BaseModel):
@@ -93,13 +104,14 @@ class Finding(BaseModel):
 
 
 class DeviceCheck(BaseModel):
-    """What the devices say of a setup or a trigger profile."""
+    """What the devices say of a setup, a trigger profile or the scan variables."""
 
     checked: bool = Field(default=False, description="false: not judged, `detail` why")
     problems: list[Finding] = []
     warnings: list[Finding] = []
     judged: int = Field(
-        default=0, description="The set and check steps, or the writes, judged"
+        default=0,
+        description="The set and check steps, the writes, or the targets, judged",
     )
     applied: list[str] = Field(default=[], description="The setups it applies, which are not checked here")  # fmt: skip
     detail: str = ""
@@ -284,6 +296,11 @@ def _judge_step(
         yield "value", *found
 
 
+def _not_judged(name: str, listed: DeviceList) -> str:
+    """What is said of a device the list leaves out."""
+    return f"{name} could not be judged: its device files do not agree on it, or give no axes ({listed.detail})"  # fmt: skip
+
+
 def _judge(
     step: SetupSetStep | SetupCheckStep | TriggerWrite, listed: DeviceList
 ) -> Iterator[tuple[str, str, bool]]:
@@ -294,6 +311,9 @@ def _judge(
     device = next((d for d in listed.devices if d.name == step.device), None)
     if device is None:
         folded = normalize_component(step.device)
+        if any(normalize_component(name) == folded for name in listed.left_out):
+            yield "device", _not_judged(step.device, listed), False
+            return
         device = next((d for d in listed.devices if normalize_component(d.name) == folded), None)  # fmt: skip
         hint = f": it is spelled {device.name}" if device else ""
         # the gateway takes the worker's write all the same, so its variable is judged too
@@ -309,16 +329,76 @@ def _judge(
         yield from _judge_step(step, device, doubt, why)
 
 
-def _says_writes(listed: DeviceList) -> bool:
-    """Whether the list says what a trigger profile may write (an older scanner's does not)."""
-    return all("trigger" in v.model_fields_set for d in listed.devices for v in d.variables)  # fmt: skip
+def _binding(device: str) -> str:
+    """The name the worker binds a device to: its own when an identifier (case kept), else its PV name."""
+    return device if device.isidentifier() else normalize_component(device)
 
 
-def check_devices(document: Setup | TriggerProfile, listed: DeviceList) -> DeviceCheck:
-    """Judge each ``set`` and ``check`` step of a setup, or each write of a trigger profile, by *listed*, the scanner's device list; name the setups a setup applies."""
-    if isinstance(document, TriggerProfile) and not _says_writes(listed):
-        return DeviceCheck(detail="the scanner is an older version, whose device list does not say what a trigger profile may write")  # fmt: skip
+def _unscannable(var: Variable, device: Device) -> str:
+    """Why no scan names the listed *var*, and what it takes where that can change."""
+    if var.scan_as:
+        return f"a scan names {var.name} as {device.name}:{var.scan_as}"
+    if not var.writable:
+        return f"{var.name} is read only, so it cannot be scanned"
+    if var.kind != "number":
+        what = "a choice" if var.kind == "choice" else "text"
+        return f"{var.name} takes {what}, and only a number can be scanned"
+    if device.source == "gateway":
+        return f"{var.name} is not a number in the GEECS DB, so it cannot be scanned"
+    if var.axis:
+        return f"{var.name} cannot be scanned: of a motor, only the axis itself ({var.axis}) can be"  # fmt: skip
+    return f"{var.name} cannot be scanned now: a number can be, once its device lists it under EPICS devices for scanning, and only where the device's type can confirm a set or allows one unconfirmed; otherwise it takes a code change"  # fmt: skip
+
+
+def _judge_target(target: str, listed: DeviceList) -> tuple[str, bool] | None:
+    """What is wrong with a scan variable's *target*, and whether it is proven; ``None``: the worker can scan it."""
+    name, _, variable = target.partition(":")
+    why = f" ({listed.detail})" if listed.detail else ""
+    doubt = "" if listed.complete else f"; the device list is incomplete, so it may still be right{why}"  # fmt: skip
+    device = next((d for d in listed.devices if _binding(d.name) == _binding(name)), None)  # fmt: skip
+    if device is None:
+        if any(_binding(left) == _binding(name) for left in listed.left_out):
+            return _not_judged(name, listed), False
+        names = [*(d.name for d in listed.devices), *listed.left_out]
+        near = next((n for n in names if normalize_component(n) == normalize_component(name)), None)  # fmt: skip
+        hint = f": it is spelled {near}" if near else ""
+        return f"no device {name!r}{hint}{doubt or why}", listed.complete
+    wanted = normalize_component(variable)
+    if any(v.scan_as and normalize_component(v.scan_as) == wanted for v in device.variables):  # fmt: skip
+        return None
+    if device.trigger_by_gateway:
+        return f"{target} was not checked: {device.name} is not in the EPICS device registry yet, so a scan takes it as a LabVIEW device, by its GEECS names", False  # fmt: skip
+    var = find_variable(device, variable) or _written_variable(device, variable)
+    if var is None:
+        return f"{device.name} has no variable {variable!r}{doubt or why}", listed.complete  # fmt: skip
+    return f"{_unscannable(var, device)}{doubt}", listed.complete
+
+
+def _says(listed: DeviceList, field: str) -> bool:
+    """Whether every variable of the list gives *field* (an older scanner's does not)."""
+    return all(field in v.model_fields_set for d in listed.devices for v in d.variables)  # fmt: skip
+
+
+#: What a kind needs the list to say, and what an older scanner's list then does not.
+_NEEDS: dict[type, tuple[str, str]] = {
+    TriggerProfile: ("trigger", "what a trigger profile may write"),
+    ScanVariables: ("scan_as", "what can be scanned"),
+}
+
+
+def check_devices(document: Setup | TriggerProfile | ScanVariables, listed: DeviceList) -> DeviceCheck:  # fmt: skip
+    """Judge each ``set`` and ``check`` step of a setup, each write of a trigger profile, or each scan variable's target by *listed*, the scanner's device list; name the setups a setup applies."""
+    field, what = _NEEDS.get(type(document), ("", ""))
+    if field and not _says(listed, field):
+        return DeviceCheck(detail=f"the scanner is an older version, whose device list does not say {what}")  # fmt: skip
     out = DeviceCheck(checked=True, detail="" if listed.complete else listed.detail)
+    if isinstance(document, ScanVariables):
+        out.judged = len(document.variables)
+        for name, variable in document.variables.items():
+            if found := _judge_target(variable.target, listed):
+                into = out.problems if found[1] else out.warnings
+                into.append(Finding(loc=["variables", name, "target"], msg=found[0]))
+        return out
     steps: list[tuple[list[str | int], object]]
     if isinstance(document, TriggerProfile):
         steps = [(["states", state.value, i], w) for state, writes in document.states.items() for i, w in enumerate(writes)]  # fmt: skip

@@ -23,9 +23,11 @@ from geecs_schemas import (
 )
 from geecs_schemas.screens import device_roles
 
-from geecs_scanner.service.device_list import DeviceList
+from geecs_core.db.variable_types import effective_vartype
+
+from geecs_scanner.service.device_list import DeviceList, _metadata
+from geecs_scanner.service.native_axes import native_axes
 from geecs_scanner.service.native_readback import NativeReadbacks, NoReadback
-from geecs_scanner.service.settables import DbSettables
 
 _NATIVE = {
     "U_S1H": {"kind": "setpoint_device", "settables": {"current": {}}},
@@ -140,7 +142,7 @@ def _reading(value: float = 1.0, **meta: Any) -> _Reading:
 
 def _list(files: Any = None, db: Any = None, ca: Any = None) -> DeviceList:
     db = db or _Db()
-    return DeviceList("Exp", files or _Files(), DbSettables("Exp", db=db), db=db, read_ctrl=ca or _Ca())  # fmt: skip
+    return DeviceList("Exp", files or _Files(), db=db, read_ctrl=ca or _Ca())  # fmt: skip
 
 
 def _native(ca: Any = None, policy: Any = None) -> DeviceList:
@@ -429,6 +431,7 @@ def test_a_device_whose_files_disagree_costs_itself_alone() -> None:
     out = _list(_Files(_NATIVE, panel)).devices()
     assert "U_S1H" not in [d.name for d in out.devices] and len(out.devices) == 3
     assert "U_S1H is a easydriver in the registry" in out.detail
+    assert out.left_out == ["U_S1H"] and out.complete
 
 
 def test_live_metadata_is_one_batch_of_what_the_files_leave_out() -> None:
@@ -504,25 +507,15 @@ def test_a_record_never_processed_says_nothing_of_the_connection() -> None:
     assert (states["U_S1H"], states["DAQ"], states["U_PLC"]) == (None, None, None)
 
 
-def test_the_settables_and_the_list_share_one_read_of_the_db_rows(service) -> None:
+def test_the_db_is_read_once_until_a_reopen(service) -> None:
     db = _Db(_ROWS)
-    roster = DbSettables("Exp", db=db)
-    source = DeviceList("Exp", _Files(), roster, db=db, read_ctrl=_Ca())
-    roster.settables()
-    source.devices()
+    source = service._device_list = _list(db=db)
+    source.devices(scannable=True)
     source.devices()
     assert db.calls == ["rows", "get"]
-    service._device_list = source
     service._forget_device_lists()  # an environment reopen
     source.devices()
     assert db.calls == ["rows", "get"] * 2
-
-
-def test_the_service_shares_its_settables_read(service) -> None:
-    service._settables, service._device_list = DbSettables("Exp", db=_Db(_ROWS)), None
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(DeviceList, "devices", lambda self: self._roster)
-        assert service.device_list() is service._settables
 
 
 def test_the_demo_route_lists_each_kind(client) -> None:
@@ -687,3 +680,194 @@ def test_only_the_served_scanner_warms_the_list(args: list, warmed: int, monkeyp
     monkeypatch.setattr(entry.uvicorn, "run", lambda *a, **k: None)
     entry.main()
     assert len(calls) == warmed
+
+
+# ------------------------------------------------------------ what can be scanned
+
+#: Every kind a scan takes or refuses, a device in both sources and one on its way to EPICS among them.
+_MIXED = {
+    **_NATIVE,
+    "DAQ": {"kind": "setpoint_device", "template": "niusb_621x", "settables": {"Ao2": {"confirm": "none", "settle": 1.0}}},
+    "Box": {"kind": "setpoint_device", "template": "delay_generator", "settables": {"C:Delay_RBV": {}}},
+}  # fmt: skip
+_MIXED_PANEL = {**_PANEL, "U_New": {"family": "easydriver"}}
+_MIXED_ROWS = {
+    **_ROWS,
+    "U_PLC": [*_ROWS["U_PLC"], _row(" Gap ", ""), _row("Note", "string"), _row("  ")],
+    "u_s1h": [_row("Current")],
+    "U_New": [_row("Current", units="amps")],
+}
+
+
+def _scans(out: Any) -> dict:
+    """The scannable names, as a scan sends them, each with its variable."""
+    found = [(f"{d.name}:{v.scan_as}", v) for d in out.devices for v in d.variables if v.scan_as]  # fmt: skip
+    assert len(found) == len(dict(found))  # each once
+    return dict(found)
+
+
+def _worker_binds(registry: dict, rows: dict) -> set[str]:
+    """The names a scan may give, read off the sources: the registry's axes and settables, and the numeric settables of the DB's other devices."""
+    names = {f"{d}:{v}" for d, entry in registry.items() for v in (*entry.get("axes", ()), *entry.get("settables", ()))}  # fmt: skip
+    native = {d.lower() for d in registry}
+    for device, listed in rows.items():
+        for row in listed:
+            numeric = effective_vartype(row["variabletype"], row["choices"]) == "numeric"  # fmt: skip
+            if device.lower() not in native and row["settable"] and numeric and row["name"].strip():  # fmt: skip
+                names.add(f"{device}:{row['name'].strip()}")
+    return names
+
+
+def test_the_scannable_view_is_what_the_worker_can_scan() -> None:
+    out = _list(_Files(_MIXED, _MIXED_PANEL), _Db(_MIXED_ROWS)).devices(scannable=True)
+    names = set(_scans(out))
+    assert names == _worker_binds(_MIXED, _MIXED_ROWS)
+    assert names == {
+        "U_S1H:current", "U_Velmex:m1", "U_Velmex:m2", "DAQ:Ao2", "Box:C:Delay_RBV",
+        "U_PLC:Gain", "U_PLC:Offset", "U_PLC:Gap", "U_New:Current",
+    }  # fmt: skip
+    # nothing else is in it
+    assert all(v.scan_as for d in out.devices for v in d.variables)
+    assert "u_s1h" in out.detail and "refuses to open" in out.detail
+
+
+def test_the_scannable_view_has_the_full_lists_values_and_asks_for_no_more() -> None:
+    ca = _Ca(**{"exp:u_velmex:m1.VAL": _reading(units="mm", lower_ctrl_limit=0.0, upper_ctrl_limit=150.0), "exp:u_s1h:current:SP": _reading(units="A", lower_ctrl_limit=-8.0, upper_ctrl_limit=8.0)})  # fmt: skip
+    source = _list(_Files(_NATIVE, _PANEL), _Db(_ROWS), ca)
+    part, whole = _scans(source.devices(scannable=True)), _scans(source.devices())
+    assert part == whole
+    supply, stage, gain = (part[n] for n in ("U_S1H:current", "U_Velmex:m1", "U_PLC:Gain"))  # fmt: skip
+    # a supply's numbers are its setpoint's, whatever name a scan gives it
+    assert (supply.name, supply.alias, supply.units, supply.min, supply.max) == ("current_sp", "S1H", "A", -8.0, 8.0)  # fmt: skip
+    assert (stage.name, stage.alias, stage.units, stage.max) == ("m1", "Jet_Z (mm)", "mm", 150.0)  # fmt: skip
+    assert (gain.alias, gain.units, gain.min, gain.max) == ("The gain", "V", -1, 1)
+    assert sorted(ca.asked[0]) == ["exp:u_s1h:current:SP", "exp:u_velmex:m1.VAL", "exp:u_velmex:m2.VAL"]  # fmt: skip
+
+
+def test_a_device_not_in_the_registry_yet_is_scanned_by_its_db_names() -> None:
+    source = _list(_Files(_NATIVE, _MIXED_PANEL), _Db(_MIXED_ROWS))
+    (new,) = [d for d in source.devices(scannable=True).devices if d.name == "U_New"]
+    assert (new.source, [v.scan_as for v in new.variables]) == ("gateway", ["Current"])
+    # the whole list has its EPICS names, none of which a scan takes yet
+    device, variables = _by_name(source)["U_New"]
+    assert device.trigger_by_gateway and not any(v.scan_as for v in variables.values())
+
+
+def test_a_setting_a_panel_withholds_is_still_scanned() -> None:
+    """The panel's allow bounds the Control Room's writes, not the worker's."""
+    ca = _Ca(**{"exp:u_s1h:current:SP": _reading(units="A")})
+    files = _Files(_NATIVE, {"U_S1H": {"family": "easydriver", "allow": ["output"]}})
+    source = _list(files, ca=ca)
+    assert "U_S1H:current" in _scans(source.devices(scannable=True))
+    supply = _scans(source.devices())["U_S1H:current"]
+    assert (supply.writable, supply.setpoint_pv, supply.units) == (False, None, "A")
+
+
+def _every_axis() -> dict:
+    """A registry of one device per family, with every axis the schema lets it scan."""
+    registry: dict = {}
+    for template, family in load_families().items():
+        if family.kind == "epics_motor":
+            registry[template] = {"kind": "epics_motor", "template": template, "axes": ["m1"]}  # fmt: skip
+        if family.kind != "setpoint_device":
+            continue
+        for role in family.roles:
+            for entry in ({}, {"confirm": "none", "settle": 1.0}):
+                one = {"kind": "setpoint_device", "template": template, "settables": {role.suffix: entry}}  # fmt: skip
+                try:
+                    NativeDevices.model_validate({"devices": {"X": one}})
+                except ValueError:
+                    continue
+                registry.setdefault(template, {**one, "settables": {}})["settables"][role.suffix] = entry  # fmt: skip
+    return registry
+
+
+def test_every_familys_axes_are_each_listed_once() -> None:
+    """Whatever a registry can bind, of any family, both views name, whatever the panel withholds or omits."""
+    registry = _every_axis()
+    assert len(registry) > 3
+    axes = native_axes(NativeDevices.model_validate({"devices": registry}), "Exp")
+    withheld = {name: {"family": name, "allow": []} for name in registry}
+    omitted: dict = {}
+    for name in registry:
+        roles = load_families()[name].roles
+        gone = {a.role for a in axes if a.device == name}
+        while more := {r.name for r in roles if {r.settled_by, r.readback, r.fresh_by, r.computed_by} & gone} - gone:  # fmt: skip
+            gone |= more  # a kept role may not link to an omitted one
+        omitted[name] = {"family": name, "omit": sorted(gone)}
+    for panel in (withheld, omitted):
+        source = _list(_Files(registry, panel))
+        for scannable in (True, False):
+            assert set(_scans(source.devices(scannable=scannable))) == _worker_binds(registry, {})  # fmt: skip
+
+
+@pytest.mark.parametrize("device, omit, name, written", [
+    ("U_S1H", ["current_sp"], "U_S1H:current", "current_sp"),
+    ("U_S1H", ["current_sp", "current"], "U_S1H:current", "current_sp"),  # its readback role
+    ("U_Velmex", ["val"], "U_Velmex:m1", "m1"),
+])  # fmt: skip
+def test_what_a_panel_omits_is_still_scanned(device: str, omit: list, name: str, written: str) -> None:  # fmt: skip
+    row = {k: v for k, v in _PANEL[device].items() if k != "allow"}
+    files = _Files(_NATIVE, {**_PANEL, device: {**row, "omit": omit}})
+    source = _list(files)
+    plain = _list(_Files(_NATIVE, {**_PANEL, device: row})).devices(scannable=True)
+    assert source.devices(scannable=True).devices == plain.devices
+    # the whole list keeps the axis for its name; the panel has it neither read nor written
+    var = _scans(source.devices())[name]
+    assert (var.name, var.writable, var.readback_pv) == (written, False, None)
+    left = {v.role for v in _by_name(source)[device][1].values()}
+    assert not left & (set(omit) - {var.role})
+
+
+def test_files_that_disagree_cost_no_scanned_setting() -> None:
+    """The worker binds an axis from the registry alone."""
+    panel = {**_PANEL, "U_S1H": {"family": "fastps", "aliases": {"current": "S1H"}}}
+    found = _scans(_list(_Files(_NATIVE, panel)).devices(scannable=True))
+    assert set(found) == {"U_S1H:current", "U_Velmex:m1", "U_Velmex:m2"}
+    var = found["U_S1H:current"]
+    assert (var.alias, var.setpoint_pv) == ("S1H", "exp:u_s1h:current:SP")
+
+
+def test_a_panel_device_without_its_axes_is_scanned_by_its_db_names() -> None:
+    files = _Files(_NATIVE, {**_PANEL, "U_New": {"family": "motor_record"}})
+    source = _list(files, _Db({"U_New": [_row("Position")]}))
+    assert "U_New:Position" in _scans(source.devices(scannable=True))
+    assert source.devices().left_out == ["U_New"]
+
+
+def test_a_silent_ioc_or_a_broken_panel_file_costs_no_setting() -> None:
+    whole = {"U_S1H:current", "U_Velmex:m1", "U_Velmex:m2"}
+    files = _Files(_NATIVE, ValueError("panel_devices.yaml is invalid"))
+    found = _scans(_list(files).devices(scannable=True))
+    assert set(found) == whole and {v.alias for v in found.values()} == {""}
+    assert (found["U_Velmex:m1"].units, found["U_Velmex:m1"].max) == ("", None)
+    # no registry file: the DB alone
+    alone = DeviceList("Exp", object(), db=_Db(_ROWS), read_ctrl=_Ca())
+    assert set(_scans(alone.devices(scannable=True))) == {"U_PLC:Gain", "U_PLC:Offset"}
+
+
+@pytest.mark.parametrize(
+    "record, low, high, expected",
+    [
+        ("A", -8.0, 8.0, ("A", -1.0, 1.0)),
+        ("", -8.0, 8.0, ("V", -1.0, 1.0)),  # the record carries none
+    ],
+)
+def test_units_follow_the_schema_and_limits_canopys_gate(record, low, high, expected) -> None:  # fmt: skip
+    """A record's EGU wins (Role.units: "where the record carries none"); the role's limits win (the gate's order)."""
+    role = SimpleNamespace(units="V", limits=(-1.0, 1.0))
+    reading = _reading(units=record, lower_ctrl_limit=low, upper_ctrl_limit=high)
+    assert _metadata(role, reading) == expected
+    assert _metadata(role, None) == ("V", -1.0, 1.0)
+    # equal limits are none
+    assert _metadata(SimpleNamespace(units=None, limits=None), _reading(units="mm")) == ("mm", None, None)  # fmt: skip
+
+
+def test_the_route_serves_the_scannable_part_in_the_same_shape(client) -> None:
+    r = client.get("/api/device-list?scannable=true")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+    part, whole = r.json(), client.get("/api/device-list").json()
+    assert part.keys() == whole.keys()
+    names = {f"{d['name']}:{v['scan_as']}" for d in part["devices"] for v in d["variables"]}  # fmt: skip
+    assert names == {"U_HP_Daq:Jet pressure", "U_S1H:current", "U_S2H:current", "U_Stage:m1"}  # fmt: skip
+    assert client.get("/api/settables").status_code == 404

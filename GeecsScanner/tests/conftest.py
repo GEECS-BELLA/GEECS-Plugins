@@ -13,7 +13,6 @@ from geecs_scanner.service.demo import (
     DemoQueueClient,
     DemoReadback,
     DemoResolver,
-    DemoSettables,
     demo_device_list,
     demo_preflight,
 )
@@ -48,7 +47,6 @@ def service(
         streams=streams,
         preflight=demo_preflight,
         version="0.0.0+test",
-        settables=DemoSettables(),
         readback=DemoReadback(manager),
         heartbeat_path=tmp_path / "heartbeat.json",
         presets=DemoPresets(resolver),

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from geecs_schemas import Setup, TriggerProfile
+from geecs_schemas import ScanVariables, Setup, TriggerProfile
 
 from geecs_configurator.setup_check import DeviceCheck, DeviceList, check_devices
 
@@ -356,3 +356,105 @@ def test_a_setups_word_the_db_does_not_list_for_a_text_is_a_warning() -> None:
     assert [p.loc for p in out.problems] == [["steps", 4, "value"]]
     assert [w.loc for w in out.warnings] == [["steps", 1, "value"], ["steps", 3, "expected"]]  # fmt: skip
     assert all("the words the GEECS DB lists" in w.msg for w in out.warnings)
+
+
+NATIVE_BOX = {
+    "name": "U_Box",
+    "source": "native",
+    "connected": False,  # a catalogue names a device whether or not it is on
+    "variables": [
+        _var("current_sp", role="current_sp", scan_as="current"),
+        _var("current", role="current", writable=False, set_as="current_sp", scan_as=None),
+        _var("c_delay", role="c_delay", scan_as="C:Delay_RBV"),
+        _var("trigger_rate", role="trigger_rate", scan_as=None),
+        _var("trigger_source", role="trigger_source", kind="choice", scan_as=None),
+        _var("m1.velo", role="velo", axis="m1", scan_as=None),
+    ],
+}  # fmt: skip
+DB_BOX = {
+    "name": "DG-Shot",
+    "source": "gateway",
+    "connected": True,
+    "variables": [
+        _var("Amplitude.Ch AB", scan_as="Amplitude.Ch AB"),
+        _var("Slot", kind="choice", scan_as=None),
+        _var("Path", kind="text", scan_as=None),
+        _var("Error", writable=False, scan_as=None),
+    ],
+}  # fmt: skip
+
+
+def _scan_check(*targets: str, complete: bool = True, detail: str = "", devices: Any = None) -> DeviceCheck:  # fmt: skip
+    listed = DeviceList.model_validate({"devices": devices or [NATIVE_BOX, DB_BOX], "complete": complete, "detail": detail})  # fmt: skip
+    entries = {f"v{i}": {"target": target} for i, target in enumerate(targets)}
+    return check_devices(ScanVariables.model_validate({"variables": entries}), listed)
+
+
+_SCANNED = ["U_Box:current", "U_Box:Current", "U_Box:C:Delay_RBV", "U_Box:c.delay rbv", "DG-Shot:Amplitude.Ch AB", "dg_shot:amplitude ch_ab"]  # fmt: skip
+
+
+def test_a_target_the_worker_binds_is_right_however_it_is_spelled() -> None:
+    out = _scan_check(*_SCANNED)
+    assert out.checked and (out.judged, out.problems, out.warnings) == (6, [], [])
+
+
+@pytest.mark.parametrize("target, says", [
+    ("U_Gone:x", "no device 'U_Gone'"),
+    ("u_box:current", "spelled U_Box"),  # the worker keeps a device's case
+    ("U_Box:Position", "no variable 'Position'"),
+    ("U_Box:current_sp", "a scan names current_sp as U_Box:current"),
+    ("U_Box:c_delay", "as U_Box:C:Delay_RBV"),
+    ("U_Box:trigger_rate", "once its device lists it under EPICS devices for scanning"),
+    ("U_Box:m1.velo", "only the axis itself (m1)"),
+    ("U_Box:trigger_source", "takes a choice, and only a number"),
+    ("DG-Shot:Slot", "takes a choice, and only a number"),
+    ("DG-Shot:path", "takes text, and only a number"),
+    ("DG-Shot:Error", "read only"),
+])  # fmt: skip
+def test_a_target_no_scan_can_use_is_a_problem_saying_what_it_takes(target: str, says: str) -> None:  # fmt: skip
+    out = _scan_check("U_Box:current", target)
+    assert [p.loc for p in out.problems] == [["variables", "v1", "target"]]
+    assert says in out.problems[0].msg and out.warnings == []
+    # an incomplete list proves none of it
+    out = _scan_check(target, complete=False, detail="GEECS DB: no answer")
+    assert out.problems == [] and "incomplete" in out.warnings[0].msg
+
+
+def test_the_targets_accepted_are_the_references_the_worker_binds() -> None:
+    """The worker's own spelling of a reference: two names are one exactly when it is one."""
+    from geecs_bluesky.qs_client.presets import scan_variable_reference
+
+    bound = {scan_variable_reference(f"{d['name']}:{v['scan_as']}") for d in (NATIVE_BOX, DB_BOX) for v in d["variables"] if v["scan_as"]}  # fmt: skip
+    others = ["u_box:current", "U_Box:current_sp", "DG_Shot:Amplitude.Ch AB", "DG Shot:Amplitude.Ch AB", " U_Box:current", "U_Box: current", "U_Box:Current-"]  # fmt: skip
+    for target in _SCANNED + others:
+        right = _scan_check(target).problems == []
+        assert right == (scan_variable_reference(target) in bound), target
+
+
+def test_a_target_on_a_device_not_in_the_registry_yet_is_not_judged() -> None:
+    new = {**NATIVE_BOX, "trigger_by_gateway": True, "variables": [_var("current_sp", scan_as=None)]}  # fmt: skip
+    out = _scan_check("U_Box:Current", devices=[new])
+    assert out.problems == [] and "was not checked" in out.warnings[0].msg
+
+
+def test_an_older_scanners_list_checks_no_scan_variables() -> None:
+    out = _scan_check("U_S1H:gone", devices=[SUPPLY])
+    assert not out.checked and "what can be scanned" in out.detail
+
+
+def test_a_device_whose_files_disagree_is_a_doubt_in_every_kind() -> None:
+    detail = "U_Odd is a easydriver in the registry, a fastps in the panel file"
+    listed = DeviceList.model_validate({"devices": [NATIVE_BOX], "complete": True, "detail": detail, "left_out": ["U_Odd"]})  # fmt: skip
+    documents = [
+        ScanVariables.model_validate({"variables": {"odd": {"target": "U_Odd:current"}}}),
+        Setup.model_validate({"name": "s", "steps": [{"do": "check", "device": "U_Odd", "variable": "current", "expected": 1}]}),
+        TriggerProfile.model_validate({"name": "p", "states": {"OFF": [{"device": "U_Odd", "variable": "current_sp", "value": "1"}]}}),
+    ]  # fmt: skip
+    for document in documents:
+        out = check_devices(document, listed)
+        assert out.checked and out.problems == [], document
+        (said,) = out.warnings
+        assert "U_Odd could not be judged" in said.msg and "fastps" in said.msg
+    # the worker keeps a device's case: that much is proven
+    wrong = ScanVariables.model_validate({"variables": {"odd": {"target": "u_odd:current"}}})  # fmt: skip
+    assert "spelled U_Odd" in check_devices(wrong, listed).problems[0].msg

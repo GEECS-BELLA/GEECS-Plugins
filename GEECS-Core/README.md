@@ -13,8 +13,7 @@ needs, and nothing else.
   the standard `~/.config/geecs_python_api/config.ini` chain), and the DB
   rules every consumer shares: `variable_types`, `served_set` (what the CA
   gateway serves), `scalar_policy`, `device_streams` (capture streams),
-  `settables` (the movable picker's list), `overlap` (devices enabled in two
-  live experiments).
+  `overlap` (devices enabled in two live experiments).
 - **`geecs_core.pv_naming`** — the one shared GEECS→EPICS PV naming policy.
 - **`geecs_core.shot_gate`** — the shot gate's frame (protocol v1), the one
   module GEECS-Interlocks renders with and GeecsBluesky parses with.

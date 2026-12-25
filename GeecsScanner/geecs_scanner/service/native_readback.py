@@ -26,7 +26,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from geecs_scanner.service.native_settables import REGISTRY_ERRORS, native_axes
+from geecs_scanner.service.native_axes import REGISTRY_ERRORS, native_axes
 
 logger = logging.getLogger(__name__)
 

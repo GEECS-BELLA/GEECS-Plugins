@@ -422,7 +422,7 @@ GeecsScanner         →  GeecsBluesky (qs-client + ca extras — the queue
                         client, expand_preset, the preflight, the configs
                         resolver, plan_names), GEECS-Schemas (Preset,
                         ScanVariables, SubmissionRecord), GEECS-Core
-                        (GeecsDb for the settables list, pv_naming for
+                        (GeecsDb for the device list, pv_naming for
                         the readback PV — declared directly, not ridden
                         as a transitive of GeecsBluesky), GeecsWebTheme
                         (the kit, served at /theme by this process) — a

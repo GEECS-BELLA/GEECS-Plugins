@@ -59,7 +59,7 @@ class CaThread:
         try:
             from aioca import FORMAT_CTRL, caget
         except ImportError as exc:  # the ca extra missing: no units, no limits
-            logger.warning("native settables: no CA reads: %s", exc)
+            logger.warning("device list: no CA reads: %s", exc)
             return [None] * len(names)
 
         async def read_all() -> list[Any]:
@@ -71,7 +71,7 @@ class CaThread:
         try:
             return self.run(read_all(), META_TIMEOUT_S + 1.0)
         except (TimeoutError, CancelledError, OSError, RuntimeError) as exc:
-            logger.warning("native settables: CA read failed: %r", exc)
+            logger.warning("device list: CA read failed: %r", exc)
             return [None] * len(names)
 
 

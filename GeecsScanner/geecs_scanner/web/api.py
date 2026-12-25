@@ -44,7 +44,6 @@ from geecs_scanner.service.models import (
     ScanLogListIn,
     ScanLogListOut,
     ScanVariableOut,
-    SettablesOut,
     ShotGateOut,
     StatusOut,
     SubmitIn,
@@ -210,10 +209,10 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
         return service.devices()
 
     @router.get("/api/device-list", response_model=DeviceListOut)
-    def device_list(response: Response) -> DeviceListOut:
-        """Every device with its variables, native and LabVIEW: the one list any picker or validator uses."""
+    def device_list(response: Response, scannable: bool = False) -> DeviceListOut:
+        """Every device with its variables, native and LabVIEW: the one list any picker or validator uses; ``scannable=true``: only what a scan or a move may name, by the registry alone (its ``writable`` and ``hazard`` are not the panel file's)."""
         response.headers.update(_NO_CACHE)
-        return service.device_list()
+        return service.device_list(scannable=scannable)
 
     @router.post("/api/preflight", response_model=PreflightOut)
     def preflight(preset_doc: dict[str, Any]) -> PreflightOut:
@@ -256,12 +255,6 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
         return service.remove_queued(uid)
 
     # ---------------------------------------------------- idle-only items
-
-    @router.get("/api/settables", response_model=SettablesOut)
-    def settables(response: Response) -> SettablesOut:
-        """Every numeric settable of the experiment, alias-first, from the GEECS DB."""
-        response.headers.update(_NO_CACHE)
-        return service.settables()
 
     @router.get("/api/scan-log-variables", response_model=ScanLogListOut)
     def scan_log_variables(response: Response) -> ScanLogListOut:

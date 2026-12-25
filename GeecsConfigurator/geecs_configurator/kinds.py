@@ -63,7 +63,7 @@ CONSUMERS: dict[str, list[Consumer]] = {
         _CANOPY_DIRECTORY,
         _ARCHIVER_REGISTRY,
         _CONTROL_ROOM_VIA_CANOPY,
-        _c("scanner (the settables list, readback PVs)", _PER_REQUEST),
+        _c("scanner (what can be scanned, readback PVs)", _PER_REQUEST),
     ],
     "shot_offsets": [_c("worker", "at environment open", REOPEN)],
     "preset": [_c("scanner", "per submit")],
@@ -110,7 +110,7 @@ CONSUMERS: dict[str, list[Consumer]] = {
         _CANOPY_DIRECTORY,
         _ARCHIVER_REGISTRY,
         _CONTROL_ROOM_VIA_CANOPY,
-        _c("scanner (the settables list's aliases)", _PER_REQUEST),
+        _c("scanner (the device list's aliases)", _PER_REQUEST),
         _c("scanner (the trigger-profile preflight)", "per submit"),
     ],
     "derived_channels": [

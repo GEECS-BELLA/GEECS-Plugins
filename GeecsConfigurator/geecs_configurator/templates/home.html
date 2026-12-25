@@ -68,6 +68,7 @@
         <dl>
           <div><dt>EPICS devices</dt><dd>Added and described under <a href="{{ kind_url("panel_devices") }}">EPICS devices</a>.</dd></div>
           <div><dt>LabVIEW devices</dt><dd>Come from the GEECS database, those enabled there; there is nothing to add here. A change in the database shows after <strong>Refresh devices…</strong> on the scanner's page.</dd></div>
+          <div><dt>Scan</dt><dd>Whether a variable can be scanned or moved from the scanner's page, and as what name if not this one. Only a number can be. A LabVIEW number that can be set always can. An EPICS one can once its device lists it under <a href="{{ kind_url("native_devices") }}">EPICS devices for scanning</a>: a motor's axes, or a setting whose type can confirm a set or allows one unconfirmed. Any other takes a code change, and a camera has none.</dd></div>
         </dl>
       </div>
     </section>

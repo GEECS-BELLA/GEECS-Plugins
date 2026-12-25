@@ -19,6 +19,13 @@
   var words = typeof module === "object" && module.exports ? require("./setup-devices.js") : window.GeecsSetupDevices;
   function reads(v) { return v.readback_pv ? words.takes(v, "check") : "not read"; }
   function sets(v) { return v.writable ? words.takes(v, "set") : v.set_as ? "through " + v.set_as : "not set"; }
+  // Whether a scan can use it, and by what name when that is not this one (a supply's setpoint is scanned by its readback's name).
+  function scans(d, v) {
+    if (v.scan_as === undefined) return "not known";  // an older scanner's list
+    if (d.trigger_by_gateway) return "by its LabVIEW name";  // not in the registry yet
+    if (v.scan_as && v.scan_as !== v.name) return "as " + v.scan_as;
+    return d.variables.some(function (x) { return x.scan_as === v.name; }) ? "yes" : "no";
+  }
 
   // What a partial list gets wrong (the scanner's DeviceListOut.complete).
   var INCOMPLETE = "The list is incomplete: a device may be missing, and where one runs or what can be set may be wrong.";
@@ -38,8 +45,8 @@
     }
     function variables(d) {
       if (!d.variables.length) return el("p", { class: "dim" }, "No variables listed.");
-      return table("vars", ["Variable", "Label", "Reads as", "Set to"], d.variables.map(function (v) {
-        return el("tr", {}, "", [el("td", { class: "mono" }, v.name), el("td", {}, [v.label !== v.name && v.label, v.alias].filter(Boolean).join(" · ")), el("td", {}, reads(v)), el("td", {}, sets(v))]);
+      return table("vars", ["Variable", "Label", "Reads as", "Set to", "Scan"], d.variables.map(function (v) {
+        return el("tr", {}, "", [el("td", { class: "mono" }, v.name), el("td", {}, [v.label !== v.name && v.label, v.alias].filter(Boolean).join(" · ")), el("td", {}, reads(v)), el("td", {}, sets(v)), el("td", {}, scans(d, v))]);
       }));
     }
     function row(d) {

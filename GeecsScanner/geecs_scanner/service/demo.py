@@ -976,43 +976,6 @@ class DemoLoggedVariables:
         )
 
 
-class DemoSettables:
-    """A fixed alias-first list over the demo devices (mirrors the demo catalog)."""
-
-    def settables(self) -> Any:
-        """Two aliased and two unaliased numeric settables; a string and a read-only row are dropped."""
-        from geecs_scanner.service.models import SettablesOut
-        from geecs_scanner.service.settables import build_settables
-
-        def row(
-            name, alias="", units="", lo=None, hi=None, settable=True, vartype="numeric"
-        ):
-            return {
-                "name": name,
-                "alias": alias,
-                "units": units,
-                "min": lo,
-                "max": hi,
-                "settable": settable,
-                "variabletype": vartype,
-                "choices": None,
-            }
-
-        rows = {  # the same DB row shape the real source reads, through the same sort
-            "U_Hexapod": [
-                row("xpos", "Hexapod X", "mm", -10, 10),
-                row("ypos", "", "mm"),
-                row("state", vartype="string"),
-            ],
-            "U_S1H": [
-                row("current", "S1H current", "A", -5, 5),
-                row("readback", settable=False),
-            ],
-            "U_HP_Daq": [row("Jet pressure", "", "psi")],
-        }
-        return SettablesOut(items=build_settables(rows), source="demo")
-
-
 class DemoDeviceSources:
     """The device list's sources in the demo: a stage, a supply and an unplugged supply on native IOCs, a PLC and a jet in the DB."""
 
@@ -1077,11 +1040,9 @@ class DemoDeviceSources:
 def demo_device_list() -> Any:
     """The real device list over :class:`DemoDeviceSources`."""
     from geecs_scanner.service.device_list import DeviceList
-    from geecs_scanner.service.settables import DbSettables
 
     demo = DemoDeviceSources()
-    roster = DbSettables("Demo", db=demo)
-    return DeviceList("Demo", demo, roster, db=demo, read_ctrl=demo.read_ctrl)
+    return DeviceList("Demo", demo, db=demo, read_ctrl=demo.read_ctrl)
 
 
 class DemoGateway:

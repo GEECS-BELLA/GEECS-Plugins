@@ -466,7 +466,8 @@ variable is listed unread. Its setup editor needs the scanner's
 `/api/device-list`: against an older one names are typed by hand and Validate
 says the devices were not checked. The trigger profile editor needs that list's
 `trigger` field: against a scanner without it the same holds for profiles, and
-setups are not affected. Deploy and restart the scanner first (each instance's
+setups are not affected; the scan variables' editor needs its `scan_as` field in the
+same way, and All devices then says "not known" under Scan. Deploy and restart the scanner first (each instance's
 too), then the configurator.
 
 `CORS_ORIGINS` is the whole list (comma-separated): add to it, never replace it.

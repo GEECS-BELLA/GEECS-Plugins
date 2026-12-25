@@ -15,7 +15,7 @@ parent noun whose axes are the Movable children ``mv``, a sweep axis and an
 action's ``set`` step find; readable as one per-row scalar device).
 
 Not here yet (the design's later slices): the liveness gate grown by the
-run's movers, the scanner's settables list and the archive set.
+run's movers, the scanner's device list and the archive set.
 """
 
 from __future__ import annotations

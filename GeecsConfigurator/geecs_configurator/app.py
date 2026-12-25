@@ -484,14 +484,14 @@ def _reconcile_quietly(app: FastAPI) -> None:
 
 
 class ValidateOut(Report):
-    """A draft's validation; a setup's or a trigger profile's also says how it stands against the real devices."""
+    """A draft's validation; a setup's, a trigger profile's or the scan variables' also says how it stands against the real devices."""
 
-    devices: setup_check.DeviceCheck | None = Field(default=None, description="A schema-valid setup's or trigger profile's; never part of ok: the list is a live service's, and no save refuses over it")  # fmt: skip
+    devices: setup_check.DeviceCheck | None = Field(default=None, description="A schema-valid setup's, trigger profile's or scan variables'; never part of ok: the list is a live service's, and no save refuses over it")  # fmt: skip
 
 
 @api.post("/validate/{kind}", response_model_exclude_none=True)
 def validate(request: Request, kind: str, experiment: str | None = None, document: Draft = Body(embed=True), id: str | None = Body(None, embed=True)) -> ValidateOut:  # fmt: skip
-    """Validate a draft without writing it; ``id`` adds the setup's name-is-its-stem rule, and a valid setup or trigger profile is checked against the scanner's device list."""
+    """Validate a draft without writing it; ``id`` adds the setup's name-is-its-stem rule, and a valid document of ``setups.DEVICE_KINDS`` is checked against the scanner's device list."""
     report = _answer(lambda: _store(request).validate(kind, document, stem=Path(id).stem if id else None))  # fmt: skip
     out = ValidateOut(**dict(report))
     if kind in setups.DEVICE_KINDS and report.ok:

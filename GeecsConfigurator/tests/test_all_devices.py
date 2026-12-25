@@ -92,6 +92,10 @@ const read = async (a) => { answer = a; await nodes["dev-again"].on.click(); };
   out.open = walk(host, (n) => n.attrs.class === "vars").map((t) => t.children[1].children.map((r) => r.children.map((c) => c.textContent)));
   await read({ status: 200, body: Object.assign({}, LIST, { complete: false, detail: "the GEECS DB did not answer" }) });
   out.partial = [names().length, note(), walk(host, (n) => n.attrs.class === "vars").length];
+  const other = JSON.parse(JSON.stringify(LIST)); other.devices[2].trigger_by_gateway = true; delete other.devices[1].variables[0].scan_as;
+  await read({ status: 200, body: other }); opener("UC_New").on.click();
+  out.scan = walk(host, (n) => n.attrs.class === "vars").map((t) => t.children[1].children[0].children[4].textContent);
+  opener("UC_New").on.click(); await read({ status: 200, body: Object.assign({}, LIST, { complete: false }) });
   await read(new Error("gone")); out.lost = [names().length, note()];
   await read({ status: 200, body: { devices: [], complete: true, detail: "" } }); out.empty = [host.textContent, note()];
   await read({ status: 200, body: { devices: [], complete: false, detail: "no source read" } }); out.unread = [host.textContent, note()];
@@ -102,14 +106,14 @@ const read = async (a) => { answer = a; await nodes["dev-again"].on.click(); };
 
 
 def _var(name: str, **over: object) -> dict:
-    return {"name": name, "spellings": [], "label": name, "alias": "", "units": "", "kind": "number", "integer": False, "min": None, "max": None, "options": [], "reads": [], "writable": False, "set_as": None, "readback_pv": "p", **over}  # fmt: skip
+    return {"name": name, "spellings": [], "label": name, "alias": "", "units": "", "kind": "number", "integer": False, "min": None, "max": None, "options": [], "reads": [], "writable": False, "set_as": None, "scan_as": None, "readback_pv": "p", **over}  # fmt: skip
 
 
 LIST = {"complete": True, "detail": "", "devices": [
     {"name": "UC_Cam", "source": "gateway", "family": "Point Grey Camera", "description": "", "connected": None, "variables": []},
     {"name": "UC_New", "source": "native", "family": "ad_camera", "description": "pump camera", "connected": False, "variables": [_var("gain")]},
     {"name": "U_S1H", "source": "native", "family": "supply", "description": "steering", "connected": True, "variables": [
-        _var("current", units="A", set_as="current_sp"), _var("current_sp", units="A", min=-5.0, max=5, writable=True, label="setpoint", alias="S1"),
+        _var("current", units="A", set_as="current_sp"), _var("current_sp", units="A", min=-5.0, max=5, writable=True, label="setpoint", alias="S1", scan_as="current"),
         _var("mode", kind="choice", options=["off", "on"], writable=True), _var("reset", kind="choice", writable=True, readback_pv=None),
         _var("fault", integer=True, min=0, max=1, reads=["ok", "tripped"]), _var("output", integer=True, min=0, max=1, reads=None, writable=True),
     ]},
@@ -145,13 +149,18 @@ def test_find_and_the_two_kinds_narrow_it(page: dict) -> None:
 def test_a_device_opens_to_its_variables(page: dict) -> None:
     assert page["closed"] == 0
     assert page["open"] == [[
-        ["current", "", "a number · A", "through current_sp"],
-        ["current_sp", "setpoint · S1", "a number · A", "a number · -5 to 5 A"],
-        ["mode", "", "one of: off, on", "one of: off, on"],
-        ["reset", "", "not read", "one of its states, by name"],
-        ["fault", "", "one of: ok, tripped", "not set"],
-        ["output", "", "its state's name, or 0 or 1: which it reads as is not known now", "a whole number · 0 to 1"],
+        ["current", "", "a number · A", "through current_sp", "yes"],
+        ["current_sp", "setpoint · S1", "a number · A", "a number · -5 to 5 A", "as current"],
+        ["mode", "", "one of: off, on", "one of: off, on", "no"],
+        ["reset", "", "not read", "one of its states, by name", "no"],
+        ["fault", "", "one of: ok, tripped", "not set", "no"],
+        ["output", "", "its state's name, or 0 or 1: which it reads as is not known now", "a whole number · 0 to 1", "no"],
     ]]  # fmt: skip
+
+
+def test_the_scan_column_claims_nothing_it_does_not_know(page: dict) -> None:
+    """An older scanner's list says nothing of scans; a device on its way to EPICS is scanned by its GEECS names."""
+    assert page["scan"] == ["not known", "by its LabVIEW name"]
 
 
 def test_what_could_not_be_read_is_said_and_the_last_list_stays(page: dict) -> None:

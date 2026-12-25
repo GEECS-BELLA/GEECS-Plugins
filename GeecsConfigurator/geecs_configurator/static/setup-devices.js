@@ -1,11 +1,12 @@
-/* The scanner's device list as the setup and trigger profile editors offer it: a step's or a write's device, its
- * variable and value, and the capture's picker. The list is GET /api/device-list (relayed by this service), read once per page.
+/* The scanner's device list as the setup, trigger profile and scan variable editors offer it: a step's or a write's
+ * device, its variable and value, a scan variable's target, and the capture's picker. The list is GET /api/device-list (relayed by this service), read once per page.
  *
  * Suggestions only: any text may be typed, and Validate judges it. A `set` is offered what a set may name, a
  * settable whose readback stands for it by the readback's name alone (`current`, never `current_sp` beside it), with
  * the values, units and limits of what it writes; a `check` what can be read, with the words it reads as (a bit is
  * set as 0 or 1, and may read as its state's name). A trigger profile's `write` is offered what the scan worker can
- * write (the list's `trigger`), by that one name, a bit by its state's name. An alias is only ever part of a label.
+ * write (the list's `trigger`), by that one name, a bit by its state's name. A scan variable's `target` is offered what can be scanned, by the name a scan gives it
+ * (the list's `scan_as`). An alias is only ever part of a label.
  *
  * window.GeecsSetupDevices in a page, module.exports under node (tests/test_setup_devices_js.py). `takes` and `refused` are the All devices page's too.
  */
@@ -48,8 +49,18 @@
     var item = (rows || [])[path[path.length - 2]];
     return { item: item, does: item && (path[0] === "states" ? "write" : item.do) };
   }
-  // The form's `suggest` (form.js): the device, variable and value fields of a set or check step, or of a profile's write.
+  // What a scan variable's target may be: each Device:Variable that can be scanned.
+  function targets(list) {
+    return [].concat.apply([], list.devices.map(function (d) {
+      return d.variables.filter(function (v) { return v.scan_as; }).map(function (v) { return { value: d.name + ":" + v.scan_as, label: words([v.alias, d.description, v.units]) }; });
+    }));
+  }
+  // The form's `suggest` (form.js): the device, variable and value fields of a set or check step, or of a profile's write; a scan variable's target.
   function suggest(list, path, doc) {
+    if (list && path.length === 3 && path[0] === "variables" && path[2] === "target") {
+      var typed = (((doc || {}).variables || {})[path[1]] || {}).target, all = targets(list);
+      return { options: all, hint: all.filter(function (o) { return o.value === typed; }).map(function (o) { return o.label; })[0] };
+    }
     var at = itemAt(path, doc || {}), step = at.item, does = at.does, field = path[path.length - 1];
     if (!list || ["set", "check", "write"].indexOf(does) < 0) return null;
     if (field === "device") {
@@ -75,14 +86,17 @@
   function refused(r) { var b = r.body || {}; return (b.error && b.error.message) || (typeof b.detail === "string" && b.detail) || "it answered " + r.status; }
 
   // The list, asked once per page (again only after it failed): {list, note}, the list null and the note saying why.
-  // `call(method, path)` answers {status, body}. A trigger profile needs a list that says what one may write.
+  // `call(method, path)` answers {status, body}. A trigger profile needs a list that says what one may write; the scan
+  // variables one that says what can be scanned, and only that part of it.
+  var NEEDS = { trigger_profile: ["trigger", "what a trigger profile may write"], scan_variables: ["scan_as", "what can be scanned"] };
   var asked = null;
   function read(call, query, kind) {
     function failed(why) { asked = null; return { list: null, note: "The device list did not load (" + why + "): names are typed by hand." }; }
-    asked = asked || call("GET", "/api/device-list" + query).then(function (r) {
+    var needs = NEEDS[kind];
+    asked = asked || call("GET", "/api/device-list" + query + (kind === "scan_variables" ? "&scannable=true" : "")).then(function (r) {
       if (r.status !== 200) return failed(refused(r));
-      var older = kind === "trigger_profile" && r.body.devices.some(function (d) { return d.variables.some(function (v) { return !("trigger" in v); }); });
-      if (older) return { list: null, note: "The scanner is an older version, whose device list does not say what a trigger profile may write: names are typed by hand." };
+      var older = needs && r.body.devices.some(function (d) { return d.variables.some(function (v) { return !(needs[0] in v); }); });
+      if (older) return { list: null, note: "The scanner is an older version, whose device list does not say " + needs[1] + ": names are typed by hand." };
       return { list: r.body, note: r.body.complete ? "" : "The device list is incomplete: " + r.body.detail };
     }).catch(function (e) { return failed(String(e.message || e)); });
     return asked;
