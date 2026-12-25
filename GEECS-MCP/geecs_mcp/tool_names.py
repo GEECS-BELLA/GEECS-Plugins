@@ -39,6 +39,10 @@ LOOK_HOST = "look_host"
 LOOK_PING = "look_ping"
 LOOK_HISTORY = "look_history"
 LOOK_LOGBOOK = "look_logbook"
+LOOK_SCANS = "look_scans"
+LOOK_SCAN = "look_scan"
+LOOK_SCAN_LOG = "look_scan_log"
+LOOK_SCAN_SHOTS = "look_scan_shots"
 
 # writes
 SUBMIT_PRESET = "submit_preset"
@@ -83,6 +87,10 @@ LOOK_TOOLS = (
     LOOK_PING,
     LOOK_HISTORY,
     LOOK_LOGBOOK,
+    LOOK_SCANS,
+    LOOK_SCAN,
+    LOOK_SCAN_LOG,
+    LOOK_SCAN_SHOTS,
 )
 
 #: Write tools (W) — every verb that queues work, moves hardware or

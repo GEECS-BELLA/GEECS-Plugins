@@ -32,6 +32,10 @@ program. The data share must be mounted (`~/.config/geecs_python_api/config.ini`
 names it); if it is not, say so and stop. Where a checkout's environment lacks
 the command, `python -m geecs_data_utils.scan_report` is the same.
 
+Without a shell but with the read-only GEECS-MCP server (a Troubleshoot
+session), `look_scan` gives the same report, `look_scans` the day,
+`look_scan_log` the log and `look_scan_shots` the shot table.
+
 **Compare with the scans around it** (the day's list): the same scan that
 worked an hour before says more than any single log.
 

@@ -80,7 +80,7 @@ seldom helps. A scan started within seconds of the press can lose the device. Ea
 
 Where the facility has it, a checked case has a second part. Press
 **Investigate**: Claude looks at the case, the devices as they are now, the IOC
-logs, the hosts and the facility's runbooks, then says what is wrong and what
+logs, the hosts, the scan's log and shots (and the scans around it) and the facility's runbooks, then says what is wrong and what
 to do. It often takes a minute or two, and the answer appears as it is
 written. **Looked at ...** opens the list of what it looked at.
 

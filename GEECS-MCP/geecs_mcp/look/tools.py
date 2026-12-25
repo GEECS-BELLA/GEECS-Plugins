@@ -20,7 +20,7 @@ from fastmcp import FastMCP
 from geecs_mcp import clients, errors, guard, tool_names
 from geecs_mcp.clients import ServiceRefusal
 from geecs_mcp.identity import InvalidArgument
-from geecs_mcp.look import hosts, logs
+from geecs_mcp.look import hosts, logs, scan_log
 
 look = FastMCP("geecs-look")
 
@@ -28,6 +28,8 @@ look = FastMCP("geecs-look")
 ARRAY, POINTS, ENTRY = 16, 300, 3000
 #: Characters of a host's answer and of one value; bytes of a history that are read.
 OUTPUT, VALUE, HISTORY_BYTES = 20_000, 400, 20_000_000
+#: Bytes of a scan's log that are read, and shots told at once.
+SCAN_LOG_BYTES, SHOTS = 8_000_000, 100
 #: How long the logbook is searched: below the client's own limit (``waits.CALL_BUDGET_S``).
 SEARCH_S = 80.0
 #: One log is unpacked and told at a time.
@@ -279,3 +281,88 @@ async def look_logbook(contains: str, days: int = 30) -> str:
     Has this happened before, and what fixed it?
     """
     return await guard.run_async(_logbook, contains, days)
+
+
+def _scan_path(day: str, scan_number: int, what: str) -> str:
+    return f"/api/scan/{_day(day)}/{scan_number}/{what}"
+
+
+def _day(day: str) -> str:
+    try:
+        return dt.date.fromisoformat(day).isoformat()
+    except ValueError as exc:
+        raise InvalidArgument(f"not a day such as 2026-12-08: {day!r}") from exc
+
+
+_ROW_KEYS = ("scan_number", "started", "mode", "description", "shots", "shots_taken", "exit_status", "scan_variable", "scan_range")  # fmt: skip
+
+
+async def _scans(day: str, experiment: Optional[str]) -> str:
+    body = await _get("portal", f"/api/day/{_day(day)}", experiment=experiment)
+    rows = [{k: r[k] for k in _ROW_KEYS if r.get(k) is not None} for r in body["runs"]]
+    return errors.make_ok(
+        day=body["day"], experiment=body.get("experiment"), scans=rows
+    )
+
+
+@look.tool(name=tool_names.LOOK_SCANS)
+async def look_scans(day: str, experiment: Optional[str] = None) -> str:
+    """A day's scans, newest first: number, time, what was scanned, shots, how it ended. ``day`` is as ``2026-12-08``.
+
+    The same scan that worked an hour before says more than any one log. A
+    scan that a person stopped is a ``success`` here; ``look_scan`` tells it.
+    """
+    return await guard.run_async(_scans, day, experiment)
+
+
+async def _scan(day: str, scan_number: int, experiment: Optional[str]) -> str:
+    body = await _get("portal", _scan_path(day, scan_number, "report"), experiment=experiment)  # fmt: skip
+    text = body["text"]
+    cut = {"rest_left_out": "look_scan_log has it"} if len(text) > OUTPUT else {}
+    return errors.make_ok(day=day, scan_number=scan_number, report=text[:OUTPUT], **cut)
+
+
+@look.tool(name=tool_names.LOOK_SCAN)
+async def look_scan(day: str, scan_number: int, experiment: Optional[str] = None) -> str:  # fmt: skip
+    """How one scan went: how it ended and why, the shots, the time between them by what it waited for, the last device to deliver, those that missed shots, and its log's warnings and errors grouped.
+
+    Begin with this. ``experiment`` only for another than the facility's main one.
+    """
+    return await guard.run_async(_scan, day, scan_number, experiment)
+
+
+async def _scan_log(day: str, scan_number: int, contains: Optional[str], since: Optional[str], until: Optional[str], last: int, first: int, experiment: Optional[str]) -> str:  # fmt: skip
+    since, until = scan_log.clock(since), scan_log.clock(until)
+    raw, _, cut, _ = await clients.get_bytes("portal", _scan_path(day, scan_number, "log"), params={"experiment": experiment}, max_bytes=SCAN_LOG_BYTES)  # fmt: skip
+    told = await anyio.to_thread.run_sync(lambda: logs.tell(scan_log.lines(raw.decode("utf-8", "replace"), since, until), contains, last, first, scan_log.kind_of))  # fmt: skip
+    newer = {"newer_part_left_out": True} if cut else {}
+    return errors.make_ok(day=day, scan_number=scan_number, **told, **newer)
+
+
+@look.tool(name=tool_names.LOOK_SCAN_LOG)
+async def look_scan_log(day: str, scan_number: int, contains: Optional[str] = None, since: Optional[str] = None, until: Optional[str] = None, last: int = 30, first: int = 0, experiment: Optional[str] = None) -> str:  # fmt: skip
+    """The scanner's own log of one scan, a running one's so far: ``kinds`` (lines alike, with their count, first and last time) and raw lines.
+
+    ``contains`` keeps the lines with those words (a device's name, ``setting``,
+    ``ERROR``); ``since`` / ``until`` take a time as the log writes it
+    (``2026-12-08T15:36``); ``last`` and ``first`` are how many raw lines, at
+    most 200, a traceback's (``| ``) among them. Its times are the laboratory's local ones; an IOC's log
+    is in UTC (``fired_at`` of ``look_scan_shots`` gives the difference).
+    """
+    return await guard.run_async(_scan_log, day, scan_number, contains, since, until, last, first, experiment)  # fmt: skip
+
+
+async def _scan_shots(day: str, scan_number: int, device: Optional[str], start: int, count: int, incomplete: bool, experiment: Optional[str]) -> str:  # fmt: skip
+    body = await _get("portal", _scan_path(day, scan_number, "shots"), device=device, start=max(1, start), count=max(1, min(count, SHOTS)), incomplete=str(incomplete).lower(), experiment=experiment)  # fmt: skip
+    return errors.make_ok(day=day, scan_number=scan_number, **body)
+
+
+@look.tool(name=tool_names.LOOK_SCAN_SHOTS)
+async def look_scan_shots(day: str, scan_number: int, device: Optional[str] = None, start: int = 1, count: int = 20, incomplete: bool = False, experiment: Optional[str] = None) -> str:  # fmt: skip
+    """A finished scan's shot table, a row per time the scanner fired: when, the last device to deliver and its time, whether it was complete, who missed it.
+
+    ``count`` rows (at most 100) from the ``start``-th; ``incomplete`` keeps
+    the fires that lack a record; ``device`` adds that device's values at
+    each. ``GeecsBluesky/EVENT_SCHEMA.md`` says what a column means.
+    """
+    return await guard.run_async(_scan_shots, day, scan_number, device, start, count, incomplete, experiment)  # fmt: skip

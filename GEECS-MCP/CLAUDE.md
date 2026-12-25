@@ -74,8 +74,8 @@ halt tool registered at all** (`create_read_only_server` adds the named
 tools; one that is in neither tuple is left out). What an agent cannot
 see it cannot be talked into.
 
-- **The look tools reach the IOC hosts over ssh**, and the Control Room and
-  the archiver over HTTP (`_get`: no other method). ssh is the one exception
+- **The look tools reach the IOC hosts over ssh**, and the Control Room, the
+  portal and the archiver over HTTP (`_get`: no other method). ssh is the one exception
   to "an HTTP client". So they are in this server alone, and
   it speaks stdio alone (http has no authentication). The shared server
   has none of them.
@@ -129,10 +129,11 @@ geecs_mcp/
   portal.py          naming a scan to the portal: resolve_uid (the jump
                      route, `matched` checked), the analysis listing, the
                      figure rule — shared by the analysis and logbook domains
-  look/              the read-only server's own tools: tools.py (the eight),
+  look/              the read-only server's own tools: tools.py (the twelve),
                      hosts.py (ssh: the inventory), on_host.py (every
                      fixed line; it runs on the host),
-                     logs.py (a log told by its kinds of line)
+                     logs.py (a log told by its kinds of line),
+                     scan_log.py (a scan's log in that form)
   logbook/tools.py   post_logbook_entry: the logbook's create + the portal's
                      figure send
 tests/
@@ -215,6 +216,7 @@ tests/
 | `look_facility`, `look_device` | R, read-only server alone | Control Room |
 | `look_ioc_log`, `look_ioc_values`, `look_host`, `look_ping` | R, read-only server alone | the IOC hosts, over ssh |
 | `look_history`, `look_logbook` | R, read-only server alone | archiver, logbook |
+| `look_scans`, `look_scan`, `look_scan_log`, `look_scan_shots` | R, read-only server alone | portal (`/api/day/{day}` from the catalog; `/api/scan/{day}/{n}/report`, `/log`, `/shots` from the scan's folder) |
 
 Retired by the rebuild: `get_scan_result` (→ the two numeric reads),
 `run_scan_analysis` (→ `run_analysis`; the server runs no analysis of its

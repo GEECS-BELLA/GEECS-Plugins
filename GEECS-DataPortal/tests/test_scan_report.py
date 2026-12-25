@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pandas as pd
 import pytest
 
 from geecs_portal.routes import browse
@@ -59,3 +60,30 @@ def test_an_experiment_is_a_name_and_no_path(scans, name):
 def test_no_data_folder_is_said(monkeypatch):
     monkeypatch.setattr(browse, "daily_scan_folder", lambda *a, **k: None)
     assert _client(default_experiment="Undulator").get(URL).status_code == 503
+
+
+def test_the_log_is_served_as_it_is(scans, tmp_path):
+    client = _client(DownCatalog(), default_experiment="Undulator")
+    url = "/api/scan/2026-12-08/11/log"
+    assert "no scan.log" in client.get(url).json()["detail"]
+    log = tmp_path / "scans" / "Scan011" / "scan.log"
+    log.write_text("2026-12-08 15:00:00.000 INFO x — y\n", encoding="utf-8")
+    answer = client.get(url)
+    assert answer.text == log.read_text(encoding="utf-8")
+    assert answer.headers["content-type"].startswith("text/plain")
+    assert client.get("/api/scan/2026-12-08/12/log").status_code == 404
+
+
+def test_the_shots_are_told_in_parts(scans, tmp_path):
+    client = _client(DownCatalog(), default_experiment="Undulator")
+    url = "/api/scan/2026-12-08/11/shots"
+    assert "written when a scan ends" in client.get(url).json()["detail"]
+    rows = [{"shot_index": n, "fire_stamp": 1.79e9 + n, "complete": n != 3, "slowest_s": float("nan"), "uc_a-x": n / 2} for n in range(1, 6)]  # fmt: skip
+    table = tmp_path / "scans" / "Scan011" / "ScanDataScan011-primary.parquet"
+    pd.DataFrame(rows).to_parquet(table)
+    body = client.get(url, params={"start": 2, "count": 2}).json()
+    assert ([r["shot_index"] for r in body["rows"]], body["of"]) == ([2, 3], 5)
+    assert body["rows"][0]["slowest_s"] is None and "uc_a-x" not in body["rows"][0]
+    odd = client.get(url, params={"incomplete": True, "device": "UC_A"}).json()
+    assert [(r["shot_index"], r["uc_a-x"]) for r in odd["rows"]] == [(3, 1.5)]
+    assert client.get(url, params={"count": 501}).status_code == 422

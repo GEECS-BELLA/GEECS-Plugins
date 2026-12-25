@@ -119,7 +119,7 @@ these two questions.
 the case in your terminal. It says what is wrong and what to do, and you can
 answer ("cable and power are fine, what next?"). It can look at anything the
 read-only GEECS-MCP server shows (states, logs, live values, hosts, history,
-the logbook) and at the facility's repos, and it can change nothing. It runs
+scans, the logbook) and at the facility's repos, and it can change nothing. It runs
 on your own machine with your own key; the page's service holds none. `--model`
 picks another model.
 
