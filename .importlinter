@@ -31,7 +31,6 @@ root_packages =
     geecs_pva_gateway
     geecs_archiver
     geecs_canopy
-    geecs_log_triage
     geecs_scanner
     geecs_portal
     geecs_logbook
@@ -59,7 +58,7 @@ name = Package layers: edges point down the dependency graph; packages on one la
 type = layers
 layers =
     geecs_scanner | geecs_mcp | geecs_portal | geecs_logbook | geecs_control_room | geecs_configurator | geecs_interlocks | geecs_analysis_worker | geecs_troubleshoot | geecs_frame_relay
-    geecs_bluesky | scan_analysis | geecs_ca_gateway | geecs_pva_gateway | geecs_archiver | geecs_canopy | geecs_log_triage | geecs_live_analysis
+    geecs_bluesky | scan_analysis | geecs_ca_gateway | geecs_pva_gateway | geecs_archiver | geecs_canopy | geecs_live_analysis
     geecs_analysis
     geecs_core | geecs_data_utils | geecs_schemas | geecs_web_theme | logmaker_4_googledocs
 
@@ -86,7 +85,6 @@ forbidden_modules =
     geecs_ca_gateway
     geecs_pva_gateway
     geecs_archiver
-    geecs_log_triage
     geecs_scanner
     geecs_portal
     geecs_logbook
@@ -111,7 +109,6 @@ source_modules =
     scan_analysis
     geecs_bluesky
     geecs_archiver
-    geecs_log_triage
     geecs_scanner
     geecs_portal
     geecs_logbook
@@ -139,7 +136,6 @@ source_modules =
     geecs_ca_gateway
     geecs_pva_gateway
     geecs_archiver
-    geecs_log_triage
     geecs_scanner
     geecs_portal
     geecs_logbook
@@ -167,7 +163,6 @@ forbidden_modules =
     geecs_bluesky
     geecs_archiver
     geecs_canopy
-    geecs_log_triage
     geecs_scanner
     geecs_portal
     geecs_logbook
@@ -194,7 +189,6 @@ forbidden_modules =
     geecs_web_theme
     geecs_archiver
     geecs_canopy
-    geecs_log_triage
     geecs_scanner
     geecs_portal
     geecs_logbook
@@ -203,14 +197,13 @@ forbidden_modules =
     geecs_mcp
 
 [importlinter:contract:epics-side]
-name = The gateways, the archiver, GeecsCanopy and log triage never import Bluesky, the analysis packages, the web theme or a surface
+name = The gateways, the archiver and GeecsCanopy never import Bluesky, the analysis packages, the web theme or a surface
 type = forbidden
 source_modules =
     geecs_ca_gateway
     geecs_pva_gateway
     geecs_archiver
     geecs_canopy
-    geecs_log_triage
 forbidden_modules =
     geecs_bluesky
     geecs_analysis
@@ -258,21 +251,12 @@ forbidden_modules =
 allow_indirect_imports = True
 
 [importlinter:contract:no-schemas]
-name = GeecsPvaGateway and GEECS-LogTriage never import GEECS-Schemas
+name = GeecsPvaGateway never imports GEECS-Schemas
 type = forbidden
 source_modules =
     geecs_pva_gateway
-    geecs_log_triage
 forbidden_modules =
     geecs_schemas
-
-[importlinter:contract:log-triage-no-core]
-name = GEECS-LogTriage imports GEECS-Data-Utils only, never GEECS-Core
-type = forbidden
-source_modules =
-    geecs_log_triage
-forbidden_modules =
-    geecs_core
 
 
 # ---------------------------------------------------------------------------
@@ -308,7 +292,6 @@ forbidden_modules =
     geecs_pva_gateway
     geecs_archiver
     geecs_canopy
-    geecs_log_triage
     logmaker_4_googledocs
 allow_indirect_imports = True
 
@@ -328,7 +311,6 @@ forbidden_modules =
     geecs_bluesky
     geecs_core
     geecs_archiver
-    geecs_log_triage
 allow_indirect_imports = True
 
 [importlinter:contract:portal-tiled]
@@ -352,7 +334,6 @@ forbidden_modules =
     geecs_core
     geecs_analysis
     geecs_archiver
-    geecs_log_triage
     geecs_scanner
     geecs_mcp
     bluesky
@@ -378,7 +359,6 @@ forbidden_modules =
     scan_analysis
     geecs_data_utils
     geecs_archiver
-    geecs_log_triage
 allow_indirect_imports = True
 
 [importlinter:contract:no-engine-internals]
@@ -480,7 +460,6 @@ forbidden_modules =
     geecs_core
     geecs_data_utils
     geecs_archiver
-    geecs_log_triage
     geecs_ca_gateway
     geecs_pva_gateway
     bluesky
@@ -505,7 +484,6 @@ forbidden_modules =
     geecs_control_room
     geecs_interlocks
     geecs_archiver
-    geecs_log_triage
     geecs_ca_gateway
     geecs_pva_gateway
     geecs_core.db
@@ -533,7 +511,6 @@ forbidden_modules =
     geecs_pva_gateway
     geecs_archiver
     geecs_canopy
-    geecs_log_triage
     geecs_scanner
     geecs_portal
     geecs_logbook
@@ -562,7 +539,6 @@ forbidden_modules =
     geecs_pva_gateway
     geecs_archiver
     geecs_canopy
-    geecs_log_triage
     geecs_scanner
     geecs_portal
     geecs_logbook
@@ -607,7 +583,6 @@ forbidden_modules =
     geecs_control_room
     geecs_configurator
     geecs_archiver
-    geecs_log_triage
     geecs_ca_gateway
     geecs_pva_gateway
     bluesky
@@ -632,7 +607,6 @@ forbidden_modules =
     geecs_control_room
     geecs_configurator
     geecs_archiver
-    geecs_log_triage
     geecs_interlocks
     geecs_analysis_worker
     geecs_troubleshoot
@@ -668,7 +642,6 @@ source_modules =
     scan_analysis
     geecs_bluesky
     geecs_pva_gateway
-    geecs_log_triage
     geecs_scanner
     geecs_portal
     geecs_logbook
@@ -695,7 +668,6 @@ forbidden_modules =
     geecs_pva_gateway
     geecs_archiver
     geecs_canopy
-    geecs_log_triage
     geecs_scanner
     geecs_portal
     geecs_logbook

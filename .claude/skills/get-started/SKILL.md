@@ -142,9 +142,8 @@ reference before building; each is deliberately small.
    Node + pnpm. For a web *application* instead, the template is
    `GeecsScanner/` on the surface kit (read `GeecsWebTheme/CLAUDE.md`
    first): a pure-Python service layer under a thin FastAPI + Jinja page.
-6. **A small CLI/report tool**, shaped like `GEECS-LogTriage`
-   (Pydantic models → deterministic core → thin CLI; its `CLAUDE.md`
-   is the most digestible package doc in the repo).
+6. **A small CLI/report tool**, shaped like GEECS-Data-Utils'
+   `scan_report.py` (Pydantic models → deterministic core → thin CLI).
 
 ## Neighborhoods
 

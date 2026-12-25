@@ -165,7 +165,6 @@ DOCS_HOME: dict[str, str | None] = {
     "ScanAnalysis": "scan_analysis/overview.md",
     "GeecsAnalysisWorker": "analysis/core.md",
     "GEECS-DataPortal": "web_services/data_portal.md",
-    "GEECS-LogTriage": "skills/overview.md",
     "GeecsWebTheme": "web_services/index.md",
     "GeecsLogbook": "web_services/logbook.md",
     "GeecsConfigurator": "web_services/configurator.md",

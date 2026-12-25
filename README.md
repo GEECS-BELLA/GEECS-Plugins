@@ -40,7 +40,6 @@ teams: a monorepo of independent Python packages managed by
 | `GeecsAnalysisWorker/` | HTTP service running a day's analysis for the Data Portal | `scan-analysis-worker`, :8900 |
 | `GeecsLiveAnalysis/` | Runs a recipe on every frame of a device's stream and serves the results as PVs | `geecs-live-analysis` |
 | `GEECS-DataPortal/` | Web scan browser: days, scans, plots, images; previews and runs analysis on request | `geecs-data-portal`, :8200 |
-| `GEECS-LogTriage/` | Deterministic scan-log error triage into a report | `geecs-log-triage` |
 
 **Operator surfaces** — see [the two kinds](#two-kinds-of-operator-surface).
 
@@ -120,7 +119,6 @@ graph TD
     PVAGW[GeecsPvaGateway]
     Archiver[GeecsArchiver]
     Canopy[GeecsCanopy]
-    Triage[GEECS-LogTriage]
     Live[GeecsLiveAnalysis]
   end
   subgraph analysis["Analysis core"]
@@ -148,7 +146,6 @@ graph TD
   PVAGW --> Core & DataUtils
   Archiver --> Core & Schemas
   Canopy --> Core & Schemas
-  Triage --> DataUtils
   Live --> Analysis & DataUtils & Schemas
   Analysis --> DataUtils & Schemas
 ```

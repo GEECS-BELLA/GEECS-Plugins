@@ -25,7 +25,7 @@ from geecs_data_utils.type_defs import ScanTag
 
 class TestFolderName:
     """Lenient parse, padded write (was: \\d+ in the logbook, \\d{3,} in
-    Data-Utils/ScanAnalysis, any ``Scan*`` prefix in LogTriage)."""
+    Data-Utils/ScanAnalysis)."""
 
     @pytest.mark.parametrize(
         "name, number",

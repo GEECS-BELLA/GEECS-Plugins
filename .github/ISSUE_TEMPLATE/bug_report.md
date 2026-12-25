@@ -11,12 +11,11 @@ labels: bug
 ## Occurrences
 
 - Scans / date / experiment:
-- Fingerprint (from /triage), if any:
 
 ## Evidence
 
-<!-- Traceback, scan.log excerpt, s-file deltas, or triage report snippet.
-     For timing problems, attach the /scan-audit cadence readout. -->
+<!-- Traceback, scan.log excerpt, or s-file deltas. For a scan,
+     attach what geecs-scan-report prints (the /scan-issue skill). -->
 
 ## Root-cause hypothesis
 

@@ -672,7 +672,7 @@ sampled days), and classifying it as `unknown` painted most of a day amber.
 stop document, and development churn alike. An earlier version of this file
 claimed those are "not separable from the folder". **That was wrong**:
 `scan.log` is present in every such folder and this repo already parses it
-(`geecs_data_utils.scan_log_loader`, `GEECS-LogTriage`). Separating them is
+(`geecs_data_utils.scan_log_loader`). Separating them is
 open, not impossible — it is simply not done yet, and the status vocabulary
 should grow a `running` member when it is. Until then, report what the files
 say and do not guess.
@@ -749,7 +749,7 @@ is where that is tracked.
 | Item | Why |
 |---|---|
 | Two day views — the portal's `/day/` (Tiled runs) and the logbook's `/day/` (scan folders) — can disagree | A scan Tiled never received appears in one; a folder predating the catalog appears in the other. **Owner ruling (2026-09-13): the scan folders are canonical for now** — that matches the LabVIEW Master Control implementation the lab runs today. The folders are not downstream of Tiled: the s-file, `ScanInfo` and the per-device files are written from the same RunEngine document stream Tiled records (and by the device servers), which is exactly why the two views can differ. Tiled is expected to become canonical later; when it does, this row is where the logbook's reader changes. Until then a disagreement is resolved in the folders' favour, never by writing one. |
-| Package name vs `geecs_data_utils.scan_log_loader` and `GEECS-LogTriage`, which read `scan.log` | This package is about the *logbook*, not `scan.log`, and `scan_reader` now imports `scan_log_loader`. Renaming costs one commit today and more later. |
+| Package name vs `geecs_data_utils.scan_log_loader`, which reads `scan.log` | This package is about the *logbook*, not `scan.log`, and `scan_reader` now imports `scan_log_loader`. Renaming costs one commit today and more later. |
 | Separating "running" from "aborted" from churn, for folders with no ScanInfo | Open, not impossible — `scan.log` is in every such folder. Add a `running` status when it is done. |
 | Off-site reading beyond the share | The share snapshot (§ "The share snapshot") covers a reader who reaches the share. Past it, the mirror tree is one folder, so a `git push` of it to a private repository is cheap whenever wanted; the Google Doc exporter (blocked on credential rotation) is the other route. |
 | The scan index | A month-partitioned scan index (Data-Utils' early Parquet scan catalog was deleted in 0.52.0, superseded by Tiled) with an `update(day)` entry point, the portal as its writer. Parked by the owner (2026-09-11) until the two books are live. |

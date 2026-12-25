@@ -201,3 +201,20 @@ def test_parse_lines_bluesky_log():
     assert len(entries) == 2
     assert entries[0].logger_name == "geecs_bluesky.shot_controller"
     assert entries[1].level is Severity.WARNING
+
+
+def test_the_file_checks_after_a_run_are_records_of_their_own():
+    """They are appended in a shorter form once the log is closed; read as its last record's traceback they were lost."""
+    entries = parse_lines(
+        [
+            BLUESKY_LINE,
+            "2026-12-08 15:36:08 WARNING stack check: uc_topview: 37 of 38 frame(s)",
+        ]
+    )
+    assert [e.logger_name for e in entries] == [
+        "geecs_bluesky.shot_controller",
+        "stack check",
+    ]
+    assert entries[0].traceback is None
+    assert entries[1].level is Severity.WARNING
+    assert entries[1].message == "uc_topview: 37 of 38 frame(s)"
