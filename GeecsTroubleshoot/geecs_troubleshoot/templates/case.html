@@ -6,7 +6,7 @@
   {% if found %}
   {% block about %}<section class="panel" id="case" data-id="{{ id }}" aria-live="polite">
     <header><span class="eyebrow" id="who"></span><span class="chip" id="state" data-state="running">checking</span></header>
-    <div class="body"><h2 id="title"></h2><p class="dim" id="picked"></p><ul class="findings" id="findings"></ul><p id="posted"></p></div>
+    <div class="body"><h2 id="title"></h2><p class="dim" id="picked"></p><p id="scan-page" hidden><a>Open the scan in the Data Portal</a></p><ul class="findings" id="findings"></ul><p id="posted"></p></div>
   </section>{% endblock %}
   <section class="panel" id="restart" aria-live="polite" hidden>
     <header><span class="eyebrow">Restart its IOC</span></header>

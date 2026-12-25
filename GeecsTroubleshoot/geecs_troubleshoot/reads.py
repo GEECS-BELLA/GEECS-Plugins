@@ -224,6 +224,17 @@ class Reads:
             raise NotHere(f"no scanner address is set for {exp.name}")
         return await self.json(f"The scanner ({route})", f"{exp.scanner_url}/api/{route}")  # fmt: skip
 
+    async def scans(self, exp: Experiment, day: dt.date) -> list[Answer]:
+        """The day's scans that have a number, newest first, the running one too."""
+        url = f"{self.settings.portal_url}/api/day/{day}?experiment={quote(exp.name)}"
+        rows = (await self.json("The Data Portal", url)).get("runs") or []
+        return [r for r in rows if r.get("scan_number")]
+
+    async def scan_report(self, exp: Experiment, day: dt.date, number: int) -> Answer:
+        """What the scan's folder recorded: ``report``, and the same as ``text``."""
+        url = f"{self.settings.portal_url}/api/scan/{day}/{number}/report?experiment={quote(exp.name)}"
+        return await self._once(url, lambda: self.json("The Data Portal", url))
+
     async def iocs(self) -> Answer:
         """Which IOC runs on which host, and when that was ``checked``: the front page's, else the status file itself."""
         lost: Unread = NotHere("no IOC status is set here")

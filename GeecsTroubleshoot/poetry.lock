@@ -2188,4 +2188,4 @@ investigate = ["truststore"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.12"
-content-hash = "8eba7fa8ee10378667329de8403ece10f5d37745ae16219ae78c3ae583db7560"
+content-hash = "bbcf6d5f1f098b62fbf810af6424fcda60141181fb6e24459dcff873d8db8858"
