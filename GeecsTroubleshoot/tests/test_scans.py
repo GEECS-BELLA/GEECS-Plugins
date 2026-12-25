@@ -32,13 +32,14 @@ def fires(gaps: list[float], **odd: dict) -> list[dict]:
     return rows
 
 
-def answer(root: Path, end: str = "success", rows: list[dict] | None = None, log: tuple[str, ...] = (), after: str = "") -> dict:  # fmt: skip
+def answer(root: Path, end: str = "success", rows: list[dict] | None = None, log: tuple[str, ...] = (), after: str = "", whole: str | None = None) -> dict:  # fmt: skip
     """What the Data Portal says of a scan with this folder."""
     folder = root / "share" / "Scan011"
     folder.mkdir(parents=True)
     (folder / "ScanInfoScan011.ini").write_text(f'[Scan Info]\nScan No = 11\nScan Parameter = "Shotnumber"\nStart = 0.0\nEnd = 0.0\nStep size = 0.0\nShots per step = 20\nScanEndInfo = "{end}"\nPlan = "count"\n')  # fmt: skip
     first = line(0, "INFO", "geecs_bluesky.callbacks.scan_log", "scan Scan011: starting")  # fmt: skip
-    (folder / "scan.log").write_text("\n".join([first, *log]) + "\n" + after)
+    text = "\n".join([first, *log]) + "\n" + after
+    (folder / "scan.log").write_text(text if whole is None else whole)
     if rows:
         pd.DataFrame(rows).to_parquet(folder / "ScanDataScan011-primary.parquet")
     found = scan_report(folder)
@@ -238,6 +239,14 @@ def test_a_scan_with_no_end_is_running_or_was_lost(facility, serve, progress, st
     case = finished(client, report(client, "scan", "lab", "stuck", scan=f"{DAY}/11").json()["id"])  # fmt: skip
     found = texts(case)["scan_end"]
     assert found[0] == state and says in found[1]
+    # the answer told is the one whose scan was compared: a second could be the next scan's
+    assert facility.sent.count(("GET", f"{SCANNER}/api/progress")) == 1
+
+
+@pytest.mark.parametrize("whole", ["", "not a line of a log\n"])
+def test_a_log_that_cannot_be_read_is_not_a_log_without_errors(facility, serve, whole):  # fmt: skip
+    state, text = texts(one(facility, serve, whole=whole))["scan_log"]
+    assert state == "unknown" and "no line that can be read" in text
 
 
 def test_a_case_from_before_its_problem_went_is_still_checked_and_posted(facility, serve):  # fmt: skip

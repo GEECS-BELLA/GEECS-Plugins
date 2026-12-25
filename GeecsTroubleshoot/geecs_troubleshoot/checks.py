@@ -622,6 +622,11 @@ async def scanner_progress(ctx: Context) -> list[Finding]:
     p = await ctx.reads.scanner(ctx.experiment, "progress")
     if not p.get("available"):
         raise Unread(p.get("detail") or "the scanner gives no progress")
+    return progress_told(ctx, p)
+
+
+def progress_told(ctx: Context, p: Answer) -> list[Finding]:
+    """What the scanner's progress answer *p* says."""
     state, number = p.get("state"), p.get("scan_number")
     if state is None or number is None:
         return []

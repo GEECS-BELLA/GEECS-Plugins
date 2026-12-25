@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from geecs_troubleshoot.checks import Context, named, scanner_progress
+from geecs_troubleshoot.checks import Context, named, progress_told
 from geecs_troubleshoot.models import Finding, day_and_number
 from geecs_troubleshoot.reads import Answer, Unread
 
@@ -60,7 +60,7 @@ async def _going_on(ctx: Context) -> list[Finding]:
     # numbers begin again each day
     if (p.get("day"), p["scan_number"]) != (day.isoformat(), number) or p.get("state") not in ("running", "paused"):  # fmt: skip
         return []
-    return await scanner_progress(ctx)
+    return progress_told(ctx, p)  # this answer: the next may be of the next scan
 
 
 async def scan_end(ctx: Context) -> list[Finding]:
@@ -216,6 +216,8 @@ async def scan_log(ctx: Context) -> list[Finding]:
     r = (await _report(ctx))["report"]
     if any(n.startswith("no scan.log") for n in r["not_read"]):
         raise Unread("the scan has no log")
+    if any(n.startswith("scan.log") for n in r["not_read"]):
+        raise Unread("the scan's log is empty, or has no line that can be read")
     levels = Counter(g["level"] for g in r["log"])
     errors = [g for g in r["log"] if g["level"] in ("ERROR", "CRITICAL") and g["logger_name"] not in HOUSEKEEPING]  # fmt: skip
     if not errors:
