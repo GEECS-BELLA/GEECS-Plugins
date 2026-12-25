@@ -91,8 +91,8 @@ Known open examples at the time of writing — verify, not a fixed list
    are pinned by tests (`GeecsBluesky/tests/test_lazy_package_import.py`
    is one); find the package's.
 5. Deploy footprint: console-script targets, unit files, `python -m`
-   paths, logger names (`getLogger(__name__)`), GEECS-LogTriage
-   fingerprints. A package that runs inside the gateways and on the
+   paths, logger names (`getLogger(__name__)`; `scan_report.py` reads
+   one). A package that runs inside the gateways and on the
    Windows camera servers (GEECS-Core) is redeployed fleet-wide by any
    rename — prefer prose and duplicate removal there.
 6. Baseline: `python3 scripts/doc_audit.py --advisory -p <Package>`;
@@ -188,8 +188,8 @@ the whole 859-test suite in a worktree of their own.
 - zsh does not word-split `set -- $var` → run loops with `bash -c`.
 - Handoffs and memory carry stale facts (the pilot's called two
   dependent modules stdlib-only) — verify each before acting on it.
-- Moving a module renames its logger → GEECS-LogTriage fingerprints
-  shift; note it in the CHANGELOG.
+- Moving a module renames its logger → grep for the old name (GEECS-Data-Utils'
+  `scan_report.py` matches one).
 - Moving a console-script target breaks the installed wrapper until
   reinstall.
 - Merging two docstrings pushes a module docstring over doc_audit's

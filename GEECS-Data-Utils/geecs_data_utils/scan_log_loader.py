@@ -13,10 +13,8 @@ continuation text) appear as additional lines that do **not** start with a
 header matching :data:`HEADER_RE`; those are aggregated into the previous
 record's ``traceback`` field.
 
-This module deliberately lives in `geecs_data_utils` (not in a triage-specific
-package) so that any consumer — interactive notebooks, plotting helpers,
-debugging scripts, or higher-level triage tooling — can read scan logs with
-the same data model.
+What a scan's log and its shot table say together is
+:mod:`geecs_data_utils.scan_report`.
 """
 
 from __future__ import annotations
@@ -124,13 +122,23 @@ HEADER_RE = re.compile(
     r"(?P<msg>.*)$"
 )
 
+#: The checks of a finished run's files (``geecs_bluesky.callbacks.stack_check``)
+#: are appended after ``scan.log`` is closed, in a shorter form.
+CHECK_RE = re.compile(
+    r"^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) "
+    r"(?P<level>DEBUG|INFO|WARNING|ERROR|CRITICAL) "
+    r"(?P<name>stack check|native files check): (?P<msg>.*)$"
+)
+
 
 def _parse_header(line: str) -> Optional[dict]:
-    """Return header field dict if `line` matches HEADER_RE, else None."""
-    m = HEADER_RE.match(line.rstrip("\n"))
-    if not m:
-        return None
-    return m.groupdict()
+    """Return header field dict if `line` matches HEADER_RE or CHECK_RE, else None."""
+    if m := HEADER_RE.match(line.rstrip("\n")):
+        return m.groupdict()
+    if m := CHECK_RE.match(line.rstrip("\n")):
+        fields = m.groupdict()
+        return fields | {"ts": fields["ts"] + ".000", "thread": "-", "shot": "-"}
+    return None
 
 
 def _materialize(
@@ -166,7 +174,8 @@ def parse_lines(
 ) -> list[LogEntry]:
     """Parse an iterable of raw log lines into `LogEntry` records.
 
-    Multi-line continuations (lines that don't match `HEADER_RE`) are
+    Multi-line continuations (lines that match neither `HEADER_RE` nor
+    `CHECK_RE`) are
     appended to the immediately preceding record's traceback. Orphan
     continuation lines that appear before the first header line are
     silently skipped (typically noise from log truncation).

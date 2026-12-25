@@ -5,7 +5,7 @@ scalar loading, binning/aggregation, the `ScanCatalog` seam (Tiled and scan
 folders), the shot table, the image/trace stack readers, `Frame`/`Axis` (the
 samples the analysis core consumes) and the `.himg` converter (`geecs-himg`).
 Used by GEECS-Analysis, ScanAnalysis, GeecsLiveAnalysis, GeecsBluesky (and
-GeecsScanner through it), the Data Portal, GeecsLogbook, GEECS-LogTriage and
+GeecsScanner through it), the Data Portal, GeecsLogbook and
 GeecsPvaGateway.
 
 ## Package Layout
@@ -23,8 +23,14 @@ geecs_data_utils/
                                #   (its [Scan Type] stamp), is_noscan,
                                #   classify_end_info, scan_start_time (the
                                #   start-time ladder) + LABVIEW_EPOCH_OFFSET — the one
-                               #   home the portal, logbook, ScanAnalysis and
-                               #   LogTriage share (#1061 3.6/3.7/3.8)
+                               #   home the portal, logbook and
+                               #   ScanAnalysis share (#1061 3.6/3.7/3.8)
+  scan_log_loader.py           # scan.log -> LogEntry records (both formats, and the
+                               #   file checks appended after a run)
+  scan_report.py               # what happened in a scan (geecs-scan-report): how it
+                               #   ended, time between fires by cause, the last device
+                               #   to deliver, missed shots, the log grouped. Says what
+                               #   was recorded, never why (the /scan-issue skill's)
   scan_data.py                 # ScanData: ScanPaths + scalar DataFrame loading + binning
   data/scan_merge.py           # merge_scan_frames: several scans' frames as one
                                #   (GEECSplotter's "merge s files"): rows tagged
@@ -456,7 +462,7 @@ from geecs_data_utils.plotting_utils import plot_binned, plot_binned_multi
   readers
 - **Data Portal** — the `ScanCatalog` layer, the shot table and the readers
 - **GeecsLogbook** — scan-folder reads (`ScanPaths`, `scan_info`, s-file
-  headers); **GEECS-LogTriage** — `scan_log_loader`; **GeecsPvaGateway** —
+  headers); **GeecsPvaGateway** —
   the IMAQ decode and the stack readers
 - **GeecsBluesky / GeecsScanner** — `ScanPaths` for scan folder
   resolution and post-scan file organization (`ScanMode` remains here as
@@ -583,8 +589,7 @@ this package and must never depend on GeecsBluesky or a GUI package).
   catalog's readers go through it (`daily_scan_folder`, `list_runs`,
   `load_run`, `probe`, and the portal Plot page's `find_scan`); a reader
   of `ScanPaths.paths_config` directly does not recover — still
-  `ScanPaths.__init__`, GeecsBluesky's `data_paths`, LogTriage's
-  harvester and ScanAnalysis's config loader. A new reader of the root
+  `ScanPaths.__init__`, GeecsBluesky's `data_paths` and ScanAnalysis's config loader. A new reader of the root
   uses `current_paths_config()`.
   Read-only; the tree-untouched pin is in `tests/test_folder_catalog.py`.
 - **`tiled_schema`** — event-schema column semantics, ONE module,
