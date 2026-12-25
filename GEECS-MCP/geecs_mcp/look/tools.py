@@ -364,6 +364,6 @@ async def look_scan_shots(day: str, scan_number: int, start: int = 1, count: int
     ``count`` rows (at most 100) from the ``start``-th; ``incomplete`` keeps
     the fires that lack a record. ``GeecsBluesky/EVENT_SCHEMA.md`` says what a
     column means. What the devices measured is not here: ``get_scan_scalars``
-    gives it by bin.
+    gives it by bin, of a scan in the catalog and by the column's exact name.
     """
     return await guard.run_async(_scan_shots, day, scan_number, start, count, incomplete, experiment)  # fmt: skip

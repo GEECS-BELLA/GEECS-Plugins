@@ -12,8 +12,10 @@ _HEAD = re.compile(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d(?:\.\d+)?) (.*)")
 _SAME = re.compile(r" \[[^\]]*\] scan=\S* -")
 #: Numbers standing alone: a digit in a name stays, for ``UC_Amp2`` and ``UC_Amp4`` are two devices.
 _NUMBER = re.compile(r"\b0x[0-9a-fA-F]+\b|(?<![\w.])[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?")
-#: The line of a traceback that names its error: not indented, a name and a colon.
-_ERROR = re.compile(r"[A-Za-z_][\w.]*: ")
+#: The line of a traceback that names its error: not indented, a name and a colon, or an error's name alone.
+_ERROR = re.compile(
+    r"[A-Za-z_][\w.]*(?:: |(?:Error|Exception|Cancelled|Interrupt|Exit)$)"
+)
 #: How a line inside a traceback begins.
 WITHIN = "| "
 _CLOCK = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?")
