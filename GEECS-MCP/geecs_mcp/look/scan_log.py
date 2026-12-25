@@ -12,10 +12,8 @@ _HEAD = re.compile(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d(?:\.\d+)?) (.*)")
 _SAME = re.compile(r" \[[^\]]*\] scan=\S* -")
 #: Numbers standing alone: a digit in a name stays, for ``UC_Amp2`` and ``UC_Amp4`` are two devices.
 _NUMBER = re.compile(r"\b0x[0-9a-fA-F]+\b|(?<![\w.])[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?")
-#: The line of a traceback that names its error: not indented, a name and a colon, or an error's name alone.
-_ERROR = re.compile(
-    r"[A-Za-z_][\w.]*(?:: |(?:Error|Exception|Cancelled|Interrupt|Exit)$)"
-)
+#: How a traceback begins; one with a cause has several, the error itself last.
+_TRACEBACK = "Traceback (most recent call last):"
 #: How a line inside a traceback begins.
 WITHIN = "| "
 _CLOCK = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?")
@@ -35,6 +33,14 @@ def kind_of(words: str) -> Optional[str]:
     return None if words.startswith(WITHIN) else _NUMBER.sub("#", words)
 
 
+def _error(rows: list[str]) -> int:
+    """Which of an entry's *rows* names its error: the first after its last traceback that is not indented."""
+    start = max((n for n, r in enumerate(rows) if r.startswith(_TRACEBACK)), default=None)  # fmt: skip
+    if start is None:
+        return len(rows) - 1
+    return next((n for n in range(start + 1, len(rows)) if not rows[n][0].isspace()), len(rows) - 1)  # fmt: skip
+
+
 def lines(text: str, since: Optional[str], until: Optional[str]) -> str:
     """The lines from *since* to *until* (that minute or second included).
 
@@ -47,7 +53,7 @@ def lines(text: str, since: Optional[str], until: Optional[str]) -> str:
         # some lines have whole seconds: a time is compared as far as both go
         if (since and at < since[: len(at)]) or (until and at[: len(until)] > until):
             return
-        error = max((n for n, r in enumerate(rows) if n and _ERROR.match(r)), default=len(rows) - 1)  # fmt: skip
+        error = _error(rows)
         told.extend(f"{at} {r if n in (0, error) else WITHIN + r.strip()}" for n, r in enumerate(rows))  # fmt: skip
 
     at, entry = "-", []

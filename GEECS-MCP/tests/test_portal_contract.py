@@ -424,13 +424,14 @@ class TestLookingAtAScan:
             "pydantic.ValidationError: 1 error for A",
         ]
 
-    async def test_an_error_with_no_words_is_the_last_of_a_chain(self, portal) -> None:
+    @pytest.mark.parametrize("name", ["TimeoutError", "Exception", "StopIteration", "bluesky.utils.FailedStatus"])  # fmt: skip
+    async def test_an_error_with_no_words_is_the_last_of_a_chain(self, portal, name) -> None:  # fmt: skip
         (portal[1] / "scan.log").write_text(
             "2026-07-12 09:00:04 ERROR x: it broke\nTraceback (most recent call last):\nKeyError: 'a'\n\n"
-            "The above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\nTimeoutError\n"
+            f"The above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File x\n{name}\n"
         )  # fmt: skip
         got = _j(await look.look_scan_log(DAY, 2))
-        assert [k["text"] for k in got["kinds"]] == ["ERROR x: it broke", "TimeoutError"]  # fmt: skip
+        assert [k["text"] for k in got["kinds"]] == ["ERROR x: it broke", name]  # fmt: skip
 
     async def test_two_cameras_are_two_kinds_and_two_numbers_one(self, portal) -> None:
         line = "2026-07-12 09:00:0{} INFO x [bluesky-run-engine] scan=Scan002 - UC_Amp{}: exposure {}s\n"  # fmt: skip
