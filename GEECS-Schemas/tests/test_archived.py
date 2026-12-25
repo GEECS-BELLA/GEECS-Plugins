@@ -34,12 +34,11 @@ def test_a_commanded_value_no_readback_reports_is_read_every_shot() -> None:
     assert "Ao2" in jet.devices[0].shot_records()
 
 
-def test_no_family_has_a_setting_an_enum_or_a_text_read_every_shot() -> None:
-    for family in FAMILIES.values():
-        for role in archived_roles(family, None):
-            if read_every_shot(role):
-                assert role.type in ("readback", "setpoint") and role.text is None
-                assert role.type == "readback" or role.write in (None, role.suffix)
+def test_a_cameras_settings_and_states_are_not_read_every_shot() -> None:
+    """Its region of interest is of type readback, so it is; its exposure, trigger and lock are not."""
+    kept = {r.name for r in archived_roles(FAMILIES["ad_camera_chain"], None)}
+    assert {"exposure", "gain", "acquire", "lock"} <= kept
+    assert not {"exposure", "gain", "acquire", "lock"} & shot_roles("ad_camera_chain")
 
 
 def test_a_devices_own_archive_choices_reach_the_shot() -> None:

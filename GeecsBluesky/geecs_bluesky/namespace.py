@@ -373,13 +373,15 @@ def _setpoint_device(
 
 
 def _records_read(entry: Any) -> list[str]:
-    """The records a registry entry's own noun reads as row columns (none for a detector or a witness)."""
+    """The records a registry entry's own noun reads: a row's columns, a witness's count (none for a detector)."""
     if isinstance(entry, EpicsMotor):
         return [f"{axis}.RBV" for axis in entry.axes]
     if isinstance(entry, SetpointDevice):
         return [*entry.settables, *entry.readbacks]
     if isinstance(entry, SensorEntry):
         return list(entry.readbacks)
+    if isinstance(entry, WitnessEntry):
+        return list(entry.records(load_families()[entry.family_template]))
     return []
 
 
@@ -641,6 +643,12 @@ class GeecsNamespace:
             logger.warning(
                 "device namespace: archived measurements not recorded by scans: %s",
                 "; ".join(left_out),
+            )
+        if served.skipped:  # the DB's own, or a panel device that does not resolve
+            logger.info(
+                "device namespace: panel devices no archived measurement is read "
+                "from: %s",
+                "; ".join(served.skipped),
             )
         return built
 

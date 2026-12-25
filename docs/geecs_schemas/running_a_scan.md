@@ -66,7 +66,7 @@ records.
   and named in the start document (`background_dropped`), and the next run
   probes it again. A reading marked INVALID reads `NaN`. A device on its own
   EPICS IOC has no `get` column: its measurements that the archiver keeps are
-  read the same way.
+  read the same way, one by one: one that does not answer leaves the device's others in the run.
 
 Does any analysis need a device **shot-by-shot**? Then it belongs in the
 preset, required: synchronicity means waiting, and background telemetry

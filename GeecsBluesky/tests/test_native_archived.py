@@ -74,6 +74,18 @@ def test_no_column_is_ever_named_twice(caplog) -> None:
     assert "u_vs1h: the same name as U_VS1H" in caplog.text
 
 
+def test_a_witnesss_count_stays_the_strict_shots_alone() -> None:
+    ns = _namespace({"U_Wit": {"kind": "witness"}}, {})
+    assert _columns(ns) == {}
+    assert not [s for s in ns.telemetry() if "u_wit" in getattr(s, "name", "")]
+
+
+def test_a_panel_device_that_does_not_resolve_is_named_in_the_journal(caplog) -> None:
+    with caplog.at_level(logging.INFO, logger="geecs_bluesky.namespace"):
+        ns = _namespace(panels={"U_Loop": {"family": "loop_contract"}})
+    assert _columns(ns) == {} and "U_Loop: a loop_contract device names no axes" in caplog.text  # fmt: skip
+
+
 def test_a_device_the_db_owns_is_the_dbs() -> None:
     assert _columns(_namespace(panels={"UC_TestCam": {"family": "easydriver"}})) == {}
 

@@ -1020,9 +1020,10 @@ list records the same columns without files (`save_images: false`).
 **What is logged of a native device**: what the archiver keeps, a
 scan records. The archiver's rule (`geecs_schemas.epics.archived`: the
 family's `archive` roles, the device's `archive`, `no_archive` and `omit`)
-is the one copy, and `read_every_shot` says which of them a row takes: the
-measurements (a numeric readback, or a commanded value no readback
-reports), never a setting, a state or a bit. Those a noun does not read
+is the one copy, and `read_every_shot` says which of them a row takes: every
+numeric role of type `readback` (a limit's or a region of interest's too),
+or a commanded value no readback reports, which is only what the IOC last
+wrote; never another setpoint, a state or a bit. Those a noun does not read
 already are candidates one by one, read whether or not their device is in
 the run, so one unserved record costs one column. An unreadable
 `panel_devices.yaml` costs these columns, not the environment. An IOC that

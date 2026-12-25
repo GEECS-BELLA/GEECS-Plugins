@@ -7,7 +7,7 @@ for a family marking none, the kind's own rule (:func:`default_archive_roles`)
 (``panel_devices.yaml``, ``PanelDevice.resolve``).  Scalars only.
 
 - **The archiver** keeps every one (:func:`archived_roles`).
-- **A scan** reads the measurements among them on every shot
+- **A scan** reads the numeric readbacks among them on every shot
   (:func:`read_every_shot`).
 
 :func:`served_devices` joins the registry, the panel data and the family
@@ -76,12 +76,14 @@ def is_archivable(role: Role) -> bool:
 
 
 def read_every_shot(role: Role) -> bool:
-    """Whether a scan reads the archived *role* on every shot: a measurement, never a setting.
+    """Whether a scan reads the archived *role* on every shot: what the device reports, not what it is asked.
 
-    A numeric ``readback``; or a setpoint whose record is its own and which
-    no readback reports (a DAQ's commanded output), the only word there is
-    on that quantity.  A setpoint beside a readback, a setting's ``_RBV``,
-    an enum and a bit are not.
+    A numeric role of type ``readback``, whatever it reads back (a current,
+    a filter's position, a current limit, a camera's region of interest);
+    or a setpoint whose record is its own and which no readback reports (a
+    DAQ's commanded output), the only word there is on that quantity — what
+    the IOC last wrote, not a measurement.  Any other ``setpoint`` role
+    (a camera's exposure among them), an enum and a bit are not.
     """
     if role.text is not None:
         return False
