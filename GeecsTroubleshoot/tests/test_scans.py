@@ -182,11 +182,11 @@ def test_a_held_step_costs_what_it_was_held(facility, serve):
 
 def test_a_devices_missed_shots_are_not_told_again_as_its_files(facility, serve):
     odd = {f"r{n}": {"complete": False, "missing": "UC_A"} for n in (50, 90, 130, 170)}
-    after = checked("WARNING", "uc_a", 40, 1, 5) + checked("WARNING", "uc_b", 40, 1, 5)
+    after = "".join(checked("WARNING", n, 40, 1, 5) for n in ("uc_a", "uc_a-interpspec", "uc_ab"))  # fmt: skip
     case = one(facility, serve, after=after, rows=fires([1.0] * 200, **odd))
     files = {f["state"]: f["text"] for f in case["findings"] if f["check"] == "scan_files"}  # fmt: skip
-    assert files["ok"].endswith("in the files of uc_a")
-    assert "shots: uc_b: 40" in files["problem"]
+    assert files["ok"].endswith("in the files of uc_a, uc_a-interpspec")
+    assert "shots: uc_ab: 40" in files["problem"]
 
 
 def test_a_scan_of_long_ago_is_not_asked_after(facility, serve):

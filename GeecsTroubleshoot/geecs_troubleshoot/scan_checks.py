@@ -172,10 +172,15 @@ def _off(message: str, missed: int) -> int | None:
     return max(counts, default=None)
 
 
+def _missed(r: Answer, name: str) -> int:
+    """The tries with no record from the device of the file *name*: a camera's further files are ``<device>-<stream>``."""
+    of = [d for d in r["missing"] if f"{name.lower()}-".startswith(f"{d.lower()}-")]
+    return r["missing"][max(of, key=len)] if of else 0
+
+
 async def scan_files(ctx: Context) -> list[Finding]:
     """What the scanner's own check says of the devices' files. The report has only those that it warns of."""
     r = (await _report(ctx))["report"]
-    missed = {name.lower(): n for name, n in r["missing"].items()}
     bad, unsure = [], []
     few: list[str] = []
     named_bad: set[str] = set()
@@ -183,7 +188,7 @@ async def scan_files(ctx: Context) -> list[Finding]:
         if _UNCHECKED.search(g["message"]):
             unsure.append(f"{named(g['files_of'])}: {g['message']}")
             continue
-        off = {n: _off(g["message"], missed.get(n.lower(), 0)) for n in g["files_of"]}
+        off = {n: _off(g["message"], _missed(r, n)) for n in g["files_of"]}
         usual = [n for n, o in off.items() if o is not None and o <= FRAMES]
         few += usual
         if odd := [n for n in off if n not in usual]:
