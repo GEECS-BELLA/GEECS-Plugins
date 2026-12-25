@@ -185,25 +185,23 @@ def api_scan_log(folder: Path = Depends(_folder_of)) -> Response:
 @router.get("/api/scan/{day}/{number}/shots")
 def api_scan_shots(
     folder: Path = Depends(_folder_of),
-    device: str = "",
     start: Annotated[int, Query(ge=1)] = 1,
     count: Annotated[int, Query(ge=1, le=500)] = 100,
     incomplete: bool = False,
 ) -> JSONResponse:
     """The shot table, a row per fire (``GeecsBluesky/EVENT_SCHEMA.md``): ``count`` rows from the ``start``-th.
 
-    ``device`` adds that device's own values; ``incomplete`` keeps the fires
-    that lack a record.
+    ``incomplete`` keeps the fires that lack a record.
     """
     try:
-        rows = shot_rows(folder, device)
+        rows = shot_rows(folder)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    if incomplete and "complete" in rows:
+    if incomplete:
         rows = rows[~rows["complete"].astype(bool)]
     part = rows.iloc[start - 1 : start - 1 + count]
     # pandas' own JSON: a number that is not one becomes null
-    shown = json.loads(part.to_json(orient="records", double_precision=6))
+    shown = json.loads(part.to_json(orient="records", double_precision=15))
     return JSONResponse({"rows": shown, "start": start, "of": len(rows)}, headers=_LISTING_HEADERS)  # fmt: skip
 
 

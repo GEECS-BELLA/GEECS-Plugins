@@ -247,15 +247,19 @@ def test_a_date_and_a_number_name_the_folder(tmp_path, monkeypatch, capsys):
     assert "no experiment is given" in capsys.readouterr().err
 
 
-def test_the_shot_rows_are_the_shots_own_columns_and_a_named_devices(tmp_path):
-    more = {"uc_a-exposure": 0.1, "uc_ab-exposure": 0.2, "ts_complete": 1.0}
-    folder = _scan(tmp_path, rows=[_fire(1, 1, **more), _fire(2, 2, fire_stamp=float("nan"), **more)])  # fmt: skip
+def test_the_shot_rows_are_the_shots_own_columns(tmp_path):
+    more = {"uc_a-baseline": 0.0, "ts_complete": 1.0}
+    folder = _scan(tmp_path, rows=[_fire(1, 1, **more), *(_fire(2, 2, fire_stamp=float(t), **more) for t in ("nan", "inf"))])  # fmt: skip
     rows = shot_rows(folder)
-    assert not {"uc_a-exposure", "ts_complete"} & set(rows)
+    assert not {"uc_a-baseline", "ts_complete"} & set(rows)
     assert datetime.fromisoformat(rows["fired_at"][0]) == (T0 + timedelta(seconds=1)).astimezone()  # fmt: skip
-    assert rows["fired_at"][1] is None
-    named = shot_rows(folder, "UC_A")
-    assert "uc_a-exposure" in named and "uc_ab-exposure" not in named
+    assert list(rows["fired_at"][1:]) == [None, None]
+
+
+def test_a_table_without_fires_is_an_older_scans(tmp_path):
+    folder = _scan(tmp_path, rows=[{"time": 1.0}])
+    with pytest.raises(FileNotFoundError, match="an older scan"):
+        shot_rows(folder)
 
 
 def test_no_shot_table_is_said(tmp_path):

@@ -299,7 +299,7 @@ _ROW_KEYS = ("scan_number", "started", "mode", "description", "shots", "shots_ta
 
 async def _scans(day: str, experiment: Optional[str]) -> str:
     body = await _get("portal", f"/api/day/{_day(day)}", experiment=experiment)
-    rows = [{k: r[k] for k in _ROW_KEYS if r.get(k) is not None} for r in body["runs"]]
+    rows = [{k: r[k] for k in _ROW_KEYS if r.get(k) is not None} | ({} if r.get("exit_status") else {"exit_status": "none recorded: it runs, or its scanner died"}) for r in body["runs"]]  # fmt: skip
     return errors.make_ok(
         day=body["day"], experiment=body.get("experiment"), scans=rows
     )
@@ -352,17 +352,18 @@ async def look_scan_log(day: str, scan_number: int, contains: Optional[str] = No
     return await guard.run_async(_scan_log, day, scan_number, contains, since, until, last, first, experiment)  # fmt: skip
 
 
-async def _scan_shots(day: str, scan_number: int, device: Optional[str], start: int, count: int, incomplete: bool, experiment: Optional[str]) -> str:  # fmt: skip
-    body = await _get("portal", _scan_path(day, scan_number, "shots"), device=device, start=max(1, start), count=max(1, min(count, SHOTS)), incomplete=str(incomplete).lower(), experiment=experiment)  # fmt: skip
+async def _scan_shots(day: str, scan_number: int, start: int, count: int, incomplete: bool, experiment: Optional[str]) -> str:  # fmt: skip
+    body = await _get("portal", _scan_path(day, scan_number, "shots"), start=max(1, start), count=max(1, min(count, SHOTS)), incomplete=str(incomplete).lower(), experiment=experiment)  # fmt: skip
     return errors.make_ok(day=day, scan_number=scan_number, **body)
 
 
 @look.tool(name=tool_names.LOOK_SCAN_SHOTS)
-async def look_scan_shots(day: str, scan_number: int, device: Optional[str] = None, start: int = 1, count: int = 20, incomplete: bool = False, experiment: Optional[str] = None) -> str:  # fmt: skip
+async def look_scan_shots(day: str, scan_number: int, start: int = 1, count: int = 20, incomplete: bool = False, experiment: Optional[str] = None) -> str:  # fmt: skip
     """A finished scan's shot table, a row per time the scanner fired: when, the last device to deliver and its time, whether it was complete, who missed it.
 
     ``count`` rows (at most 100) from the ``start``-th; ``incomplete`` keeps
-    the fires that lack a record; ``device`` adds that device's values at
-    each. ``GeecsBluesky/EVENT_SCHEMA.md`` says what a column means.
+    the fires that lack a record. ``GeecsBluesky/EVENT_SCHEMA.md`` says what a
+    column means. What the devices measured is not here: ``get_scan_scalars``
+    gives it by bin.
     """
-    return await guard.run_async(_scan_shots, day, scan_number, device, start, count, incomplete, experiment)  # fmt: skip
+    return await guard.run_async(_scan_shots, day, scan_number, start, count, incomplete, experiment)  # fmt: skip

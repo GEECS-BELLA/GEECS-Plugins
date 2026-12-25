@@ -13,6 +13,7 @@ It says what was recorded, never why: why is the ``/scan-issue`` skill's.
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import sys
 from collections import Counter
@@ -264,11 +265,13 @@ def scan_report(folder: Path | str) -> ScanReport:
     return report
 
 
-def shot_rows(folder: Path | str, device: str = "") -> pd.DataFrame:
-    """The shot table of *folder*, a row per fire: the columns about the shot, and *device*'s own when one is named.
+def shot_rows(folder: Path | str) -> pd.DataFrame:
+    """The shot table of *folder*, a row per fire: the columns about the shot.
 
-    ``fired_at`` is the fire's time with its zone; when each value was read is
-    left out. Raises ``FileNotFoundError`` when the folder has no such table.
+    ``fired_at`` is the fire's time with its zone. When each value was read,
+    and what the devices recorded, are left out: a camera's is not in this
+    table anyway. Raises ``FileNotFoundError`` when the folder has no table of
+    its fires.
     """
     folder = Path(folder)
     path = stream_table_parquet_path_for(folder, "primary")
@@ -276,12 +279,12 @@ def shot_rows(folder: Path | str, device: str = "") -> pd.DataFrame:
         table = pd.read_parquet(path)
     except (OSError, ValueError) as exc:
         raise FileNotFoundError(f"no shot table {path.name}: it is written when a scan ends") from exc  # fmt: skip
+    if not {"fire_stamp", "complete"} <= set(table.columns):
+        raise FileNotFoundError(f"{path.name} has no row per fire: an older scan, or one of another mode")  # fmt: skip
     # a device's columns are <device>-<variable>, a shot's own have no such dash
     own = [c for c in table if "-" not in c and not c.startswith("ts_")]
-    its = [c for c in table if device and c.lower().startswith(f"{device.lower()}-")]
-    rows = table[own + its].copy()
-    if "fire_stamp" in rows:
-        rows.insert(0, "fired_at", [None if pd.isna(t) else datetime.fromtimestamp(t).astimezone().isoformat(timespec="milliseconds") for t in rows["fire_stamp"]])  # fmt: skip
+    rows = table[own].copy()
+    rows.insert(0, "fired_at", [datetime.fromtimestamp(t).astimezone().isoformat(timespec="milliseconds") if math.isfinite(t) else None for t in rows["fire_stamp"].astype(float)])  # fmt: skip
     return rows
 
 
