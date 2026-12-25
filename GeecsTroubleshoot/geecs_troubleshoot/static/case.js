@@ -1,4 +1,4 @@
-/* One case, read again until it is checked and posted. Every text from the server is set as text, never markup. */
+/* One case, read again until it is checked and, once somebody pressed to post it, until it is posted. Every text from the server is set as text, never markup. */
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -37,6 +37,10 @@
     document.dispatchEvent(new CustomEvent("case", { detail: c }));
     const posted = $("posted");
     if (!reported) return 0;
+    const ask = done && !c.entry_id && !c.post_by; // nobody has pressed: there is nothing to wait for
+    $("post").hidden = !ask;
+    posted.hidden = ask;
+    if (ask) return 0;
     if (!done) posted.textContent = "Checking now. This can take up to half a minute.";
     else if (c.entry_id && c.entry_url) {
       const a = document.createElement("a");
@@ -44,7 +48,7 @@
       a.textContent = "Open the logbook post";
       posted.replaceChildren(a);
     } else if (c.entry_id) posted.textContent = "Posted to the operations logbook.";
-    else posted.textContent = c.post_problem ? `Not in the logbook yet: ${c.post_problem}. ${c.refused ? "It is tried for a day after the report." : "It is tried again every minute."}` : "Posting to the logbook";
+    else posted.textContent = c.post_problem ? `Not in the logbook yet: ${c.post_problem}. ${c.refused ? "It is tried for a day." : "It is tried again every minute."}` : "Posting to the logbook";
     return done ? (c.entry_id ? 0 : c.post_problem ? POSTING_S : CHECKING_S) : CHECKING_S;
   }
 
@@ -54,9 +58,32 @@
       const got = await fetch(`${root}/api/cases/${encodeURIComponent(id)}`);
       if (got.ok) again = draw(await got.json());
     } catch (e) {
+      $("posted").hidden = false;
       $("posted").textContent = "Troubleshoot is not answering; trying again.";
     }
     if (again) setTimeout(follow, again * 1000);
   }
+  $("post-by").value = window.GeecsOperator ? window.GeecsOperator.get() : "";
+  $("post").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const by = $("post-by").value.trim(), go = $("post-go");
+    if (!by || go.disabled) return;
+    if (window.GeecsOperator) window.GeecsOperator.set(by);
+    go.disabled = true;
+    let why = "";
+    try {
+      const sent = await fetch(`${root}/api/cases/${encodeURIComponent(id)}/post`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ by }) });
+      const said = await sent.json();
+      if (sent.ok) {
+        const again = draw(said);
+        if (again) setTimeout(follow, again * 1000);
+      } else why = typeof said.detail === "string" ? said.detail : "It was refused";
+    } catch (e) {
+      why = "Troubleshoot did not answer. Press again: it is posted once.";
+    }
+    go.disabled = false;
+    $("post-refused").textContent = why;
+    $("post-refused").hidden = !why;
+  });
   follow();
 })();

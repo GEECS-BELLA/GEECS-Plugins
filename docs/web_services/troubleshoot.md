@@ -1,8 +1,8 @@
 # Troubleshoot
 
 When something is wrong and you do not know why, open Troubleshoot. You pick
-from lists, checks run by themselves, and the result is posted to the
-operations logbook for whoever looks at it next. The checks only read. The one
+from lists and checks run by themselves. If the result is worth keeping, post it
+to the operations logbook for whoever looks at it next. The checks only read. The one
 thing you can change from here is to restart an IOC.
 
 ## Report a problem
@@ -17,7 +17,7 @@ thing you can change from here is to restart an IOC.
 4. For a scan, pick which: the list opens on the last day that has one, the
    running scan included. Pick another day above it. A scan that the Data Portal
    does not list cannot be picked.
-5. Check your name and press **Check it and post to the logbook**.
+5. Check your name and press **Check it**. Nothing is posted yet.
 
 | Subject | You can pick |
 |---|---|
@@ -46,10 +46,15 @@ the last to deliver is not a fault by itself: every shot waits for one.
 A LabVIEW device gives little more than whether it is connected. **No fault
 found** means these checks found none, not that nothing is wrong.
 
+## Post it to the logbook
+
+Press **Post to the logbook** below the checks, once they are done. Until somebody
+does, only the case's own page has the result.
+
 The post is in the operations logbook with the tag `#troubleshoot` and the
 name of what you picked, so earlier cases of the same device are one tag
 away. Edit it to fill in **What fixed it**: that line is what helps the next
-person. If the logbook is down, the case waits and is posted when it returns; the
+person. If the logbook is down, the post waits and is made when it returns; the
 case's page says so.
 
 Reporting the same problem again within half an hour opens the case that is

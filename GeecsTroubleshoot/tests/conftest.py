@@ -167,9 +167,11 @@ def report(client: TestClient, kind: str, name: str, problem: str, **more: Any) 
 
 
 def finished(client: TestClient, id: str, posted: bool = True) -> dict[str, Any]:
-    """The case once it is checked, and posted unless told otherwise."""
+    """The case once it is checked and somebody pressed to post it: in the logbook, or with why it is not."""
     for _ in range(200):
         case = client.get(f"/api/cases/{id}").json()
+        if case["status"] == "checked" and not (case["entry_id"] or case["post_by"]):
+            assert client.post(f"/api/cases/{id}/post", json={"by": "Ada"}).status_code == 202  # fmt: skip
         if case["status"] == "checked" and (case["entry_id"] or (not posted and case["post_problem"])):  # fmt: skip
             return case
         time.sleep(0.02)

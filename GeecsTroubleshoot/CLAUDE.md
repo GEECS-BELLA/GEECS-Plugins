@@ -1,6 +1,6 @@
 # GeecsTroubleshoot — agent guide
 
-A click-through report, read-only checks, one logbook entry. Keep it that
+A click-through report, read-only checks, one logbook entry if asked. Keep it that
 small: a subject, a problem, a list of checks.
 
 | Module | Holds |
@@ -27,8 +27,8 @@ small: a subject, a problem, a list of checks.
   opens a PV or touches a device's own port: ask the service that already
   watches it.
 - **One act: restarting an IOC**, when a person presses, on a case or on its
-  own (`/restart/<host>/<IOC>`: `ONLY_RESTART`, a case with no report, whose
-  own post is never owed). Only
+  own (`/restart/<host>/<IOC>`: `ONLY_RESTART`, a case with no report, which
+  has no report to post). Only
   `restart.py` asks for it, on the helper's local socket; the page never
   decides what may be restarted (the IOC's host does), and never restarts
   while a scan runs or while no scanner says that none does. An outcome nobody
@@ -59,6 +59,9 @@ small: a subject, a problem, a list of checks.
   family file's `fault`, never its alarm: a motor in alarm marks "done moving".
 - **No key here that can write.** Canopy's journal needs one that also sets
   devices, so the Control Room reads it (`/api/devices/<name>/writes`).
+- **A check posts nothing.** The report is posted when a person presses for it
+  on the checked case, in that person's name (the owner's ruling, 2026-12-25);
+  a restart is posted without asking.
 - **One case, one entry.** The case id is in the post, and an entry is looked
   for before it is created, in the logbook's change feed to its last page (its
   month listing stops at 2,000), so a retry after a lost answer makes no
