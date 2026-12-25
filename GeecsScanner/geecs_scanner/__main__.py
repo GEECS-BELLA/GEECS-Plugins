@@ -41,12 +41,10 @@ def build_service(
             DemoQueueClient,
             DemoReadback,
             DemoResolver,
-            DemoLoggedVariables,
             DemoPresets,
             demo_device_list,
             demo_preflight,
         )
-        from geecs_scanner.service.scan_log_list import MemoryListStore, ScanLogList
 
         client = DemoQueueClient(streams, period=demo_period, user=identity)
         resolver = DemoResolver()
@@ -62,10 +60,6 @@ def build_service(
             configurator_browser_url=configurator_browser_url,
             control_room_browser_url=control_room_browser_url,
             readback=DemoReadback(client),
-            scan_log_list=ScanLogList(
-                MemoryListStore(["U_Hexapod:ypos", "U_S1H:current"])
-            ),
-            logged_variables=DemoLoggedVariables(),
             presets=DemoPresets(resolver),
             interlocks=DemoInterlocks(),
             gateway=DemoGateway(),
@@ -78,12 +72,6 @@ def build_service(
     from geecs_scanner.service.interlocks import HttpInterlockServer
     from geecs_scanner.service.preset_saver import ConfiguratorPresets
     from geecs_scanner.service.scan_types import LogbookScanTypes
-    from geecs_scanner.service.scan_log_list import (
-        FILE_NAME,
-        FileListStore,
-        ScanLogList,
-        default_state_dir,
-    )
 
     client = make_queue_client(experiment, user=identity)
     streams.ensure_started(client.doc_addr, client.info_addr)
@@ -97,7 +85,6 @@ def build_service(
         portal_url=portal_url,
         configurator_browser_url=configurator_browser_url,
         control_room_browser_url=control_room_browser_url,
-        scan_log_list=ScanLogList(FileListStore(default_state_dir() / FILE_NAME)),
         presets=ConfiguratorPresets(configurator_url, experiment)
         if configurator_url
         else None,

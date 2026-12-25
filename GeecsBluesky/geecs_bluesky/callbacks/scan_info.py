@@ -6,11 +6,6 @@ downstream readers parse) and rewritten at the stop document with
 logbook and the portal parse it while a scan runs, and a truncated file
 reads as a scan with no info.
 
-A run submitted with a scan-log list (``md["geecs"]["scan_log_variables"]``,
-stamped by the web scanner) also gets a ``[Scan Log]`` section naming it.
-The values are not written here: the logbook reads them from the s-file's
-first row, which already holds every logged column.
-
 A run submitted with a scan type (``md["geecs"]["scan_type"]``, the stem
 of a ``scan_types/`` file the operator picked in the web scanner) gets a
 ``[Scan Type]`` section naming it: the logbook shows it as the scan's type
@@ -19,7 +14,6 @@ until someone tags another.
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Mapping
 from pathlib import Path
@@ -139,7 +133,6 @@ def scan_info_lines(start: Mapping[str, Any], *, end_info: str = "") -> list[str
         'Scanner = "bluesky"\n',
         f'Plan = "{start.get("plan_name", "")}"\n',
         f'Trigger profile = "{start.get("trigger_profile", "")}"\n',
-        *scan_log_lines(start),
         *scan_type_lines(start),
     ]
 
@@ -157,25 +150,6 @@ def scan_type_lines(start: Mapping[str, Any]) -> list[str]:
     if not isinstance(name, str) or not _SCAN_TYPE_NAME.match(name):
         return []
     return ["\n", "[Scan Type]\n", f"Name = {name}\n"]
-
-
-def scan_log_lines(start: Mapping[str, Any]) -> list[str]:
-    """The ``[Scan Log]`` section: the run's scan-log list as one JSON value.
-
-    One key whose value is a JSON list of ``Device:Variable`` names — a
-    value may hold ``:`` and ``=``, a key may not (ConfigParser splits on
-    both), and one key can never collide with another.  No list, no
-    section.
-    """
-    geecs = start.get("geecs")
-    names = geecs.get("scan_log_variables") if isinstance(geecs, Mapping) else None
-    if not names:
-        return []
-    return [
-        "\n",
-        "[Scan Log]\n",
-        f"Variables = {json.dumps([str(n) for n in names])}\n",
-    ]
 
 
 class ScanInfoCallback(_RunCallback):

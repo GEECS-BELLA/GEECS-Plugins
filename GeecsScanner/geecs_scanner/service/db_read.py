@@ -15,8 +15,8 @@ T = TypeVar("T")
 class CachedDbRead(Generic[T]):
     """One GEECS DB read, kept after the first success until :meth:`forget`; a failure is reported, not kept.
 
-    Shared by every DB-backed list (the device list, the scan-log picker), so
-    the caching and failure rule exist once: the worker reads the same roster
+    Shared by every DB-backed list, so the caching and failure rule exist once:
+    the worker reads the same roster
     at environment open, so each list is read again at a reopen
     (``ScannerService.reopen_environment``), never polled.
     """

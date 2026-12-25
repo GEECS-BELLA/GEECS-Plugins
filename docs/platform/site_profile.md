@@ -301,7 +301,7 @@ two copies of the worker or the logbook never run at once:
    being moved (manager + readiness, Tiled writer, scanner, logbook).
 2. Move their state into the instance's tree:
    `/var/lib/geecs-tiled-writer` → `/var/lib/geecs-experiments/<Name>/engine`
-   (spool, `scan_mode.json`), `/var/lib/geecs-scanner` → `…/scanner`,
+   (spool, `scan_mode.json`) and
    `/var/lib/geecs-logbook` → `…/logbook` (the notes store). The plan list
    is regenerated at the first environment open.
 3. If clients must not change, write `/etc/geecs/experiments/<Name>.env` by

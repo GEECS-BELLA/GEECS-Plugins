@@ -2,7 +2,7 @@
  *
  * Folded until a person opens it; the first open fetches
  * /api/day/{day}/lookup, which reads two lines of each scan's s-file. The
- * table's columns are the day's scan-log lists (the scanner's shared list)
+ * table's columns are the lists the day's scans recorded (old scans only)
  * unless the URL names others (?col=…, kept in sync so a link to the table
  * can be pasted into a note); "Add columns…" opens the kit's drawer picker
  * (GeecsKit.picker — the scanner's device picker) over every column any
@@ -86,7 +86,7 @@
     if (!L.cols.length) {
       note.hidden = false;
       note.textContent = data.columns.length
-        ? "No columns yet: no scan today carries the scanner's list. Add one above."
+        ? "No columns yet. Add one above."
         : "No scan today has an s-file yet — they are written when a scan closes.";
     } else {
       note.hidden = true;

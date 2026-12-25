@@ -604,8 +604,8 @@ Pinned by `tests/test_crosslinks.py`.
 
 ## Start values and the variable lookup
 
-The web scanner stamps its shared scan-log list into each scan's ini
-(`[Scan Log]`, one JSON key; GeecsBluesky writes it). A scan's card shows
+Some old scans' inis carry a list of variables (`[Scan Log]`, one JSON
+key); nothing writes one now. Such a scan's card shows
 those variables' values at the first shot — **read from the s-file's first
 row**, never from the ini, because every logged variable is already in
 every row (`scan_reader.first_row` on the first of Data-Utils'
@@ -631,8 +631,8 @@ document counts its events (`tiled_schema.recorded_shots`).
 
 The day page's **Look up a variable** panel (`lookup.py`,
 `GET /api/day/{day}/lookup?col=…`, `static/lookup.js`) is the same read
-across the day: every column any scan recorded is offered, the day's lists
-are the default columns, the URL carries the chosen ones. It is a folded
+across the day: every column any scan recorded is offered, any lists the
+day's scans recorded are the default columns, the URL carries the chosen ones. It is a folded
 `<details class="panel scan lookup">` and the only thing that opens it is a
 click or a link naming columns — Collapse/Expand all skips it, because
 opening it reads every scan's s-file (pinned in `tests/test_lookup.py`).

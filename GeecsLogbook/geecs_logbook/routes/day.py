@@ -179,7 +179,7 @@ def _register_lookup(router: APIRouter, ctx: Context) -> None:
     ) -> DayLookup:
         """The day's lookup table: every recorded column, and the *col* ones' values.
 
-        No ``col`` means the day's scan-log lists. Two lines per scan's
+        No ``col`` means the lists the day's scans recorded (old scans only). Two lines per scan's
         s-file, read only when the page's panel asks.
         """
         response.headers["Cache-Control"] = "no-cache"

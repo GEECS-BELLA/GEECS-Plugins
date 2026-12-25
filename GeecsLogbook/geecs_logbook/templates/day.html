@@ -185,7 +185,7 @@
       </dl>
     </div>
     {% if s.scan_log_variables %}
-    {# The scanner's scan-log list, as this scan recorded it; the values are
+    {# The list this (old) scan recorded, written by nothing now; the values are
        the s-file's first row, which exists once the run has closed. #}
     <div class="derived startvals">
       {% set note = {'recording': 'recording — the values arrive when the scan closes',
@@ -348,7 +348,7 @@
             <input id="lk-scan" placeholder="all" inputmode="numeric" autocomplete="off">
           </div>
           <div class="lk-legend">
-            <span><span class="lk-dot" aria-hidden="true"></span>on the scanner's list</span>
+            {% if summary.scans | selectattr('scan_log_variables') | list %}<span><span class="lk-dot" aria-hidden="true"></span>on a scan's recorded list</span>{% endif %}
             <span><span class="lk-sw" aria-hidden="true"></span>changed since the scan above</span>
           </div>
         </div>

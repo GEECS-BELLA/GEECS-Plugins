@@ -22,7 +22,7 @@ geecs-bluesky = { path = "../GeecsBluesky", develop = true, extras = ["qs-client
 # The Preset (the one submission document), ScanVariables (the catalog the
 # variable picker lists), SubmissionRecord.
 geecs-schemas = { path = "../GEECS-Schemas", develop = true }
-# GeecsDb (the device list's and the scan-log picker's rows) and pv_naming
+# GeecsDb (the device list's rows) and pv_naming
 # (the readback PV) — declared directly rather than ridden as a transitive
 # of geecs-bluesky, the convention the console set.
 geecs-core = { path = "../GEECS-Core", develop = true }

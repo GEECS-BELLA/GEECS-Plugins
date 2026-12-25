@@ -37,10 +37,9 @@ geecs_scanner/
                   through the logbook (stdlib HTTP, --logbook-url); a daemon thread posts
     interlocks.py the interlock server's configurations (stdlib HTTP): listed for the form,
                   switched on the operator's pick (--interlocks-url); DemoInterlocks is its double
-    scan_log_list.py the shared scan-log list (state-dir JSON, optimistic save) + the picker's logged variables
     ca_thread.py  the one persistent CA loop for blocking code (the metadata read, the gateway restart)
     gateway.py    the CA gateway's restart over its own command PV, for a reopen alone: the only PV write here
-    db_read.py    CachedDbRead: one GEECS DB read, kept until a reopen (the device list's, the scan-log picker's)
+    db_read.py    CachedDbRead: one GEECS DB read, kept until a reopen (the device list's)
     native_axes.py the native IOCs' scan axes (native_devices.yaml): the name a scan gives each, the family role
                   a set of it writes and its readback PV
     native_readback.py the PV that reads a native device's variable back: a scan axis, a family role or an
@@ -68,7 +67,6 @@ geecs_scanner/
   static/event-stream.js   the one EventSource, kept alive: a new one with backoff when the
                            browser gives up or no frame comes for 15 s; each handler guarded;
                            the "disconnected — reconnecting" banner's state
-  static/scan-log-list.js  the scan-log list panel (its own fetches; no SSE)
   static/scan-sounds.js    opt-in audible progress: a beep per shot, a chime at the end
   static/sweep-composer.js trajectory editing → Sweep payload
   static/si-number.js      the decimal fields' reader (SI prefixes) and the estimate's h/min/s text
@@ -116,7 +114,7 @@ deploy/           the unit template + DEPLOYMENT.md
 - **Imports.** `geecs_bluesky.qs_client`, `geecs_bluesky.config_resolver`,
   `geecs_bluesky.plan_names`, `geecs_bluesky.trajectory` (hardware-free
   numerical expansion only), `geecs_schemas`, `geecs_web_theme`,
-  `geecs_core.db` (the device list and the scan-log picker), `geecs_core.pv_naming` + `aioca`
+  `geecs_core.db` (the device list), `geecs_core.pv_naming` + `aioca`
   (the readback — the scanner reads gateway PVs directly, like the
   preflight does through the client seam; the device list's metadata on
   `service/ca_thread.py`'s own CA thread, since GeecsBluesky's
@@ -273,21 +271,6 @@ deploy/           the unit template + DEPLOYMENT.md
   SSE stream's `log` frame is its one route. The
   page's tail shows scan.log by default and the manager console behind a
   toggle — two narrations, never reconciled.
-- **The scan-log list is stamped, never resolved.** One list per
-  experiment of `Device:Variable` names, in the unit's `StateDirectory`
-  (`service/scan_log_list.py`; in memory unless `__main__` injects the
-  file store, so a test never touches a home directory). `submit` copies
-  it into `md["geecs"]["scan_log_variables"]`; the worker writes it into
-  the ini's `[Scan Log]` section and the logbook reads the values from the
-  s-file — the scanner reads no value for a scan. A save names the
-  version (a content hash) it was made from; a stale one is `conflict`
-  (409) with the current list. The list has its own lock, never the
-  client's, and an unreadable list stamps nothing rather than refusing a
-  scan. The picker (`/api/logged-variables`) lists every experiment
-  variable with its `get='yes'` flag, kept like the device list's rows; the
-  page reads one readback per name when it loads or adds it, never polls.
-  Not the configs repo: a list edited daily would keep that checkout
-  dirty and, once committed, block `git pull` on the host.
 - **The page derives no verdict.** Whether Start queue, a move, a
   calibration or Set to best may run, and the run word and its colour, are
   `service/verdicts.py`'s, computed once per status poll and raised by the

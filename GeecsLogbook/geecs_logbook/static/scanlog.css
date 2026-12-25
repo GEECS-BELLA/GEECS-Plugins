@@ -375,7 +375,7 @@ section.daygroup[hidden]{display:none}
 kbd{font:inherit;font-family:var(--ff-mono);font-size:10px;border:1px solid var(--rule);border-radius:3px;
   padding:0 4px;background:var(--surface);color:var(--slate)}
 
-/* A scan's start values: the scanner's list, one fact each, under the derived facts. */
+/* A scan's start values: the list an old scan recorded, one fact each, under the derived facts. */
 .startvals{border-top:1px solid var(--rule-soft)}
 
 /* The day's variable lookup: folded until asked; one table, a column per variable. */

@@ -26,7 +26,6 @@ EnvironmentFile=@EXPERIMENTS_DIR@/%i.env
 WorkingDirectory=@INSTANCE_CHECKOUT_ROOT@/qs-checkout/GeecsScanner
 ExecStart=@POETRY@ run geecs-scanner --experiment ${GEECS_EXPERIMENT} --port ${GEECS_SCANNER_PORT} $GEECS_SCANNER_EXTRA_ARGS
 Environment=GEECS_TILED_WRITER_STATE=/var/lib/geecs-experiments/%i/engine
-StateDirectory=geecs-experiments/%i/scanner
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=15
