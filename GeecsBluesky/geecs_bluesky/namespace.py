@@ -64,6 +64,7 @@ from geecs_bluesky.devices.native import (
     NativeCamera,
     NativeTriggerSource,
 )
+from geecs_bluesky.devices.native_archived import NativeArchived
 from geecs_bluesky.devices.native_motor import NativeMotor
 from geecs_bluesky.devices.native_setpoint import NativeSensor, NativeSetpointDevice
 from geecs_bluesky.devices.witness import Witness
@@ -71,16 +72,18 @@ from geecs_schemas import (
     AravisCamera,
     ArrayDetector,
     EpicsMotor,
+    NativeDevices,
     SetpointDevice,
     load_families,
 )
 from geecs_schemas import Sensor as SensorEntry
 from geecs_schemas import Witness as WitnessEntry
+from geecs_schemas.epics.archived import served_devices
 from geecs_bluesky.exceptions import GeecsConfigurationError
 from geecs_bluesky.utils import identifier_name, safe_name, settable_attribute
 
 if TYPE_CHECKING:
-    from geecs_schemas import NativeDevices
+    from geecs_schemas import PanelDevices
 
 logger = logging.getLogger(__name__)
 
@@ -369,6 +372,19 @@ def _setpoint_device(
     )
 
 
+def _records_read(entry: Any) -> list[str]:
+    """The records a registry entry's own noun reads: a row's columns, a witness's count (none for a detector)."""
+    if isinstance(entry, EpicsMotor):
+        return [f"{axis}.RBV" for axis in entry.axes]
+    if isinstance(entry, SetpointDevice):
+        return [*entry.settables, *entry.readbacks]
+    if isinstance(entry, SensorEntry):
+        return list(entry.readbacks)
+    if isinstance(entry, WitnessEntry):
+        return list(entry.records(load_families()[entry.family_template]))
+    return []
+
+
 class GeecsNamespace:
     """The experiment's devices as ophyd-async objects, addressable by name.
 
@@ -416,6 +432,12 @@ class GeecsNamespace:
         :class:`~geecs_bluesky.devices.native_setpoint.NativeSensor`
         (``sensor``: its readbacks, row columns, nothing settable).  A name that is also a
         DB roster device raises — one owner per device.
+    panel_devices :
+        The experiment's panel data (``panel_devices.yaml``): with it, every
+        measurement the archiver keeps of a native device is a background
+        telemetry candidate too, a device the registry does not list
+        included (:mod:`geecs_schemas.epics.archived`).  ``None`` (the file
+        could not be read): the registry's own columns alone.
     """
 
     def __init__(
@@ -427,6 +449,7 @@ class GeecsNamespace:
         drain_offsets: Mapping[str, float] | None = None,
         motor_targets: Iterable[str] | None = None,
         native_devices: NativeDevices | None = None,
+        panel_devices: PanelDevices | None = None,
     ) -> None:
         self.experiment = roster.experiment
         self.roster = roster
@@ -462,6 +485,13 @@ class GeecsNamespace:
             self._devices[ns_name] = dev
             self._by_geecs_name[device.lower()] = dev
         natives = self._add_native_devices(native_devices) if native_devices else []
+        self._archived = (
+            self._archived_measurements(
+                native_devices or NativeDevices(), panel_devices
+            )
+            if panel_devices is not None
+            else []
+        )
         detectors = [d for d in self._devices.values() if isinstance(d, GeecsDetector)]
         plugin = sorted(d._geecs_device_name for d in detectors if d.plugin_backed)
         saving = sorted(
@@ -557,6 +587,7 @@ class GeecsNamespace:
         drain_offsets: Mapping[str, float] | None = None,
         motor_targets: Iterable[str] | None = None,
         native_devices: NativeDevices | None = None,
+        panel_devices: PanelDevices | None = None,
     ) -> GeecsNamespace:
         """Build from the GEECS DB (loud on failure)."""
         return cls(
@@ -566,7 +597,60 @@ class GeecsNamespace:
             drain_offsets=drain_offsets,
             motor_targets=motor_targets,
             native_devices=native_devices,
+            panel_devices=panel_devices,
         )
+
+    def _archived_measurements(
+        self, registry: NativeDevices, panels: PanelDevices
+    ) -> list[NativeArchived]:
+        """Per native device, the measurements the archiver keeps that its noun does not read.
+
+        A device or a record that would name a column already named is left
+        out: a key read twice fails the run, a missing column does not.
+        """
+        owners = {safe_name(d): d for d in self.roster.variables}
+        served = served_devices(
+            registry,
+            panels,
+            prefix_of=lambda name: native_device_prefix(self.experiment, name),
+            db_owner=lambda name: owners.get(safe_name(name)),
+            families=load_families(),
+        )
+        left_out = [*served.unresolved]
+        named: dict[str, str] = {}
+        built: list[NativeArchived] = []
+        for device in served.devices:  # the registry's first
+            twin = named.setdefault(safe_name(device.name), device.name)
+            if twin != device.name:
+                left_out.append(f"{device.name}: the same name as {twin}")
+                continue
+            entry = registry.devices.get(device.name)
+            columns = {safe_name(record) for record in _records_read(entry)}
+            records: list[str] = []
+            for record in device.shot_records():
+                if safe_name(record) not in columns:
+                    columns.add(safe_name(record))
+                    records.append(record)
+            if records:
+                built.append(NativeArchived(device.name, device.prefix, records))
+        logger.info(
+            "device namespace: %d further archived measurement(s) of %d native "
+            "device(s) join the background telemetry",
+            sum(len(d.signals) for d in built),
+            len(built),
+        )
+        if left_out:
+            logger.warning(
+                "device namespace: archived measurements not recorded by scans: %s",
+                "; ".join(left_out),
+            )
+        if served.skipped:  # the DB's own, or a panel device that does not resolve
+            logger.info(
+                "device namespace: panel devices no archived measurement is read "
+                "from: %s",
+                "; ".join(served.skipped),
+            )
+        return built
 
     def _add_native_devices(self, registry: NativeDevices) -> list[Any]:
         """One noun per registry entry, by kind; a DB-owned name refuses to open.
@@ -1050,7 +1134,11 @@ class GeecsNamespace:
         (:class:`~geecs_bluesky.devices.background.BackgroundSnapshot`): each
         scalar-only device whole, and each detector's scalar **signals**
         individually — a detector itself is ``Triggerable`` and a read of it
-        would wait for a shot that ARMED never delivers.  Which of them a
+        would wait for a shot that ARMED never delivers.  Then the further
+        measurements the archiver keeps of native devices, one by one
+        (:class:`~geecs_bluesky.devices.native_archived.NativeArchived`): no
+        run's own device reads them, so they are in the row whether or not
+        their device is in the run.  Which of the rest a
         run reads is decided per run: the run's own devices are left to the
         row.
         """
@@ -1066,6 +1154,8 @@ class GeecsNamespace:
                 # a scalar-only device, or a native positioner (its axes'
                 # readbacks: a read costs no shot)
                 objects.append(dev)
+        for archived in self._archived:
+            objects.extend(archived.signals)
         return objects
 
     def witnesses(self) -> dict[str, Witness]:

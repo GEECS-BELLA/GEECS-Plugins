@@ -59,7 +59,10 @@ deploy/
   must name too, GeecsCanopy's rule; a bench device's panel `family`), the
   family's `archive: true` roles — or, for a family marking none, the
   kind's rule (`default_archive_roles`, `NATIVE_DEVICES.md` §10) — plus the
-  device's `archive`, minus `no_archive` and `omit`; scalars only. A role
+  device's `archive`, minus `no_archive` and `omit`; scalars only. That rule
+  and the join are `geecs_schemas.epics.archived`, not this package's: the scan
+  worker records the measurements among the same roles on every shot,
+  so a role marked for the archive is marked for scans. A role
   whose record is its own write target (`.VAL`, `current:SP`) is a
   setpoint, under `include_setpoints`; a setting's `_RBV` is a readback.
   Under `include_status`, the kind's liveness record (`LIVENESS_SUFFIXES`:

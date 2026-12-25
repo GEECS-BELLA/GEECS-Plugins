@@ -120,7 +120,7 @@
           "type": "array"
         },
         "archive": {
-          "description": "Roles the archiver takes on this device beyond the family's own.",
+          "description": "Roles the archiver takes on this device beyond the family's own; scans record the measurements among them on every shot.",
           "items": {
             "pattern": "^[a-z][a-z0-9_]*$",
             "type": "string"
@@ -129,7 +129,7 @@
           "type": "array"
         },
         "no_archive": {
-          "description": "Roles the family archives that the archiver leaves out on this device (a readback too noisy to keep); the page still shows them.",
+          "description": "Roles the family archives that the archiver leaves out on this device (a readback too noisy to keep), and scans with it unless native_devices.yaml lists it; the page still shows them.",
           "items": {
             "pattern": "^[a-z][a-z0-9_]*$",
             "type": "string"

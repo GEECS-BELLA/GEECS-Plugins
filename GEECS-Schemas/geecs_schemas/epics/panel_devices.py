@@ -16,8 +16,10 @@ heartbeat the archiver keeps).
 Read by GeecsCanopy, by GeecsControlRoom (the home and the screens), and
 by the archiver's registry pass for the device's
 archived roles, prefix, axes and IOC.
-The scan worker reads it only to resolve a trigger
-profile's writes to a native device (its omissions and suffixes), so a
+The scan worker reads it to resolve a trigger
+profile's writes to a native device (its omissions and suffixes) and for
+the measurements a scan records on every shot (those among the archived
+roles, :mod:`geecs_schemas.epics.archived`); it binds nothing from it, so a
 device listed here may still be owned by the GEECS DB (a bench device on a
 bench prefix): ``native_devices.yaml`` stays what the worker binds, and a
 device in both takes its axes from the registry and its panel data from
@@ -202,13 +204,17 @@ class PanelDevice(SchemaModel):
     )
     archive: list[RoleName] = Field(
         default_factory=list,
-        description="Roles the archiver takes on this device beyond the family's own.",
+        description=(
+            "Roles the archiver takes on this device beyond the family's own; "
+            "scans record the measurements among them on every shot."
+        ),
     )
     no_archive: list[RoleName] = Field(
         default_factory=list,
         description=(
             "Roles the family archives that the archiver leaves out on this device "
-            "(a readback too noisy to keep); the page still shows them."
+            "(a readback too noisy to keep), and scans with it unless "
+            "native_devices.yaml lists it; the page still shows them."
         ),
     )
     camera: Optional[DeviceName] = Field(

@@ -2,14 +2,11 @@
 
 from geecs_core.testing import patch_geecs_db
 from geecs_schemas import ArchivePolicy, NativeDevices, PanelDevices, load_families
+from geecs_schemas.epics.archived import archived_roles, default_archive_roles
 
 from geecs_archiver import archive_set
 from geecs_archiver.archive_set import build_archive_set, derive_candidates
-from geecs_archiver.native import (
-    archived_roles,
-    default_archive_roles,
-    derive_native_candidates,
-)
+from geecs_archiver.native import derive_native_candidates
 
 FAMILIES = load_families()
 
