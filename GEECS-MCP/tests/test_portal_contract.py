@@ -6,9 +6,12 @@ import base64
 import json
 import time
 
+import pandas as pd
+import pytest
 
 from geecs_mcp import config, guard
 from geecs_mcp.analysis import tools
+from geecs_mcp.look import tools as look
 
 DAY = "2026-07-12"
 PORTAL_SCAN = 2
@@ -357,3 +360,91 @@ def test_figure_decodes_run_one_at_a_time(monkeypatch) -> None:
     assert tools._thumbnail_jpeg(b"png") == (b"jpeg", 1, 1)
     assert seen == [True]
     assert not tools._DECODE_LOCK.locked()
+
+
+class TestLookingAtAScan:
+    """The read-only server's scan tools, against the portal's real routes and a real folder."""
+
+    LOG = (
+        "2026-07-12 09:00:01.000 INFO geecs_bluesky.x [bluesky-run-engine] scan=Scan002 - setting cam\n"
+        "2026-07-12 09:00:09.500 ERROR geecs_bluesky.x [bluesky-run-engine] scan=Scan002 - it broke\n"
+        "Traceback (most recent call last):\n  File x\nKeyError: 'a'\n"
+        "2026-07-12 09:01:00.000 INFO geecs_bluesky.x [bluesky-run-engine] scan=Scan002 - after\n"
+    )
+
+    @pytest.fixture(autouse=True)
+    def folder(self, wired, portal, monkeypatch):
+        from geecs_portal.routes import browse
+
+        _, folder, _ = portal
+        monkeypatch.setattr(browse, "daily_scan_folder", lambda *a, **k: folder.parent)
+        (folder / "scan.log").write_text(self.LOG)
+        rows = [{"shot_index": n, "attempt": 1, "fire_stamp": 1.79e9 + n, "complete": n != 2, "missing": "" if n != 2 else "cam", "slowest_device": "Cam", "slowest_s": 0.5} for n in (1, 2, 3)]  # fmt: skip
+        pd.DataFrame(rows).to_parquet(folder / "ScanDataScan002-primary.parquet")
+
+    async def test_the_day_and_the_report(self) -> None:
+        got = _j(await look.look_scans(DAY))
+        assert [r["scan_number"] for r in got["scans"]] == [2, 1]
+        got = _j(await look.look_scan(DAY, PORTAL_SCAN))
+        assert got["report"].startswith("Scan002") and "it broke" in got["report"]
+
+    async def test_the_log_with_its_tracebacks_by_time_and_word(self) -> None:
+        got = _j(await look.look_scan_log(DAY, 2, since="2026-07-12T09:00:05", until="2026-07-12 09:00"))  # fmt: skip
+        assert got["last"] == [
+            "2026-07-12T09:00:09.500 ERROR geecs_bluesky.x: it broke",
+            "2026-07-12T09:00:09.500 | Traceback (most recent call last):",
+            "2026-07-12T09:00:09.500 | File x",
+            "2026-07-12T09:00:09.500 KeyError: 'a'",
+        ]
+        kinds = [k["text"] for k in got["kinds"]]
+        assert kinds == ["ERROR geecs_bluesky.x: it broke", "KeyError: 'a'"]
+        got = _j(await look.look_scan_log(DAY, 2, contains="SETTING"))
+        assert got["lines_matched"] == 1 and got["lines_read"] == 6
+
+    async def test_a_scan_with_no_end_says_so(self, portal, monkeypatch) -> None:
+        from geecs_mcp.look import tools as t
+
+        async def day(*a, **k):
+            return {"day": DAY, "runs": [{"scan_number": 3, "exit_status": None}, {"scan_number": 2, "exit_status": "success"}]}  # fmt: skip
+
+        monkeypatch.setattr(t, "_get", day)
+        ends = [r["exit_status"] for r in _j(await look.look_scans(DAY))["scans"]]
+        assert ends[0].startswith("none recorded") and ends[1] == "success"
+
+    async def test_the_error_of_a_traceback_is_the_line_that_names_it(self, portal) -> None:  # fmt: skip
+        (portal[1] / "scan.log").write_text(
+            "2026-07-12 09:00:04 WARNING stack check: cam: 1 of 2, took 0.5s\n"
+            "2026-07-12 09:00:04.200 ERROR x [t] scan=Scan002 - it broke, took 0.6s\n"
+            "Traceback (most recent call last):\n  File x\npydantic.ValidationError: 1 error for A\nname\n  missing\n    For further information\n"
+        )  # fmt: skip
+        got = _j(await look.look_scan_log(DAY, 2, since="2026-07-12T09:00:04.000"))
+        assert [k["text"] for k in got["kinds"]] == [
+            "WARNING stack check: cam: 1 of 2, took 0.5s",
+            "ERROR x: it broke, took 0.6s",
+            "pydantic.ValidationError: 1 error for A",
+        ]
+
+    @pytest.mark.parametrize("name", ["TimeoutError", "Exception", "StopIteration", "bluesky.utils.FailedStatus"])  # fmt: skip
+    async def test_an_error_with_no_words_is_the_last_of_a_chain(self, portal, name) -> None:  # fmt: skip
+        (portal[1] / "scan.log").write_text(
+            "2026-07-12 09:00:04 ERROR x: it broke\nTraceback (most recent call last):\nKeyError: 'a'\n\n"
+            f"The above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File x\n{name}\n"
+        )  # fmt: skip
+        got = _j(await look.look_scan_log(DAY, 2))
+        assert [k["text"] for k in got["kinds"]] == ["ERROR x: it broke", name]  # fmt: skip
+
+    async def test_two_cameras_are_two_kinds_and_two_numbers_one(self, portal) -> None:
+        line = "2026-07-12 09:00:0{} INFO x [bluesky-run-engine] scan=Scan002 - UC_Amp{}: exposure {}s\n"  # fmt: skip
+        (portal[1] / "scan.log").write_text(line.format(1, 2, 0.01) + line.format(2, 4, 0.01) + line.format(3, 2, 3e-05))  # fmt: skip
+        got = _j(await look.look_scan_log(DAY, 2))
+        assert [(k["text"][8:15], k["times"]) for k in got["kinds"]] == [("UC_Amp2", 2), ("UC_Amp4", 1)]  # fmt: skip
+
+    async def test_the_shots_that_lack_a_record(self) -> None:
+        got = _j(await look.look_scan_shots(DAY, 2, incomplete=True))
+        assert got["of"] == 1 and got["rows"][0]["missing"] == "cam"
+
+    async def test_what_is_not_there_or_not_a_day_is_refused(self) -> None:
+        assert _j(await look.look_scan(DAY, 7))["error_kind"] == "not_found"
+        assert _j(await look.look_scan_log(DAY, 7))["error_kind"] == "not_found"
+        for bad in (look.look_scan("../x", 2), look.look_scans("today"), look.look_scan_log(DAY, 2, since="6h")):  # fmt: skip
+            assert _j(await bad)["error_kind"] == "invalid_request"

@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from geecs_data_utils.scan_report import headline, main, render, scan_report
+from geecs_data_utils.scan_report import headline, main, render, scan_report, shot_rows  # fmt: skip
 
 T0 = datetime(2026, 12, 8, 15, 0, 0)
 ENGINE = "[bluesky-run-engine] scan=Scan008 -"
@@ -245,3 +245,23 @@ def test_a_date_and_a_number_name_the_folder(tmp_path, monkeypatch, capsys):
     scan_paths_day = None
     assert main(["--scan", "8"]) == 1
     assert "no experiment is given" in capsys.readouterr().err
+
+
+def test_the_shot_rows_are_the_shots_own_columns(tmp_path):
+    more = {"uc_a-baseline": 0.0, "ts_complete": 1.0}
+    folder = _scan(tmp_path, rows=[_fire(1, 1, **more), *(_fire(2, 2, fire_stamp=float(t), **more) for t in ("nan", "inf"))])  # fmt: skip
+    rows = shot_rows(folder)
+    assert not {"uc_a-baseline", "ts_complete"} & set(rows)
+    assert datetime.fromisoformat(rows["fired_at"][0]) == (T0 + timedelta(seconds=1)).astimezone()  # fmt: skip
+    assert list(rows["fired_at"][1:]) == [None, None]
+
+
+def test_a_table_without_fires_is_an_older_scans(tmp_path):
+    folder = _scan(tmp_path, rows=[{"time": 1.0}])
+    with pytest.raises(FileNotFoundError, match="an older scan"):
+        shot_rows(folder)
+
+
+def test_no_shot_table_is_said(tmp_path):
+    with pytest.raises(FileNotFoundError, match="written when a scan ends"):
+        shot_rows(_scan(tmp_path))

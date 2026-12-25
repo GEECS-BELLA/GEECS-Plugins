@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import timedelta
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi import Path as InPath
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
@@ -17,7 +19,7 @@ from geecs_web_theme.web import root_of
 from geecs_data_utils.io import analysis_outputs, shot_images
 from geecs_data_utils.scan_info import scan_folder_name
 from geecs_data_utils.scan_paths import daily_scan_folder
-from geecs_data_utils.scan_report import ScanReport, render, scan_report
+from geecs_data_utils.scan_report import ScanReport, render, scan_report, shot_rows  # fmt: skip
 from geecs_data_utils.tiled_catalog import metadata_rows
 
 from geecs_portal import analysis
@@ -133,6 +135,26 @@ def api_day_scans(
     return JSONResponse(payload, headers=_LISTING_HEADERS)
 
 
+def _folder_of(
+    day: str,
+    number: Annotated[int, InPath(ge=0, le=99999)],
+    experiment: str = "",
+    portal: PortalState = Depends(get_state),
+) -> Path:
+    """The folder of a scan, by its day and number: no catalog is asked, so a run that it lost, or never got, is read too."""
+    selected = _parse_iso_day(day)
+    exp = experiment or portal.default_experiment
+    if not re.fullmatch(r"\w[\w .-]*", exp):  # it names a folder
+        raise HTTPException(status_code=404, detail=f"no experiment {exp!r}")
+    scans = daily_scan_folder(exp, day=selected)
+    if scans is None:
+        raise HTTPException(status_code=503, detail="the data folder is not set here")
+    folder = scans / scan_folder_name(number)
+    if not folder.is_dir():
+        raise HTTPException(status_code=404, detail=f"no folder of scan {number} on {day}")  # fmt: skip
+    return folder
+
+
 class ScanReportAnswer(BaseModel):
     """What a scan's folder recorded, and the same as ``geecs-scan-report`` prints it."""
 
@@ -141,31 +163,46 @@ class ScanReportAnswer(BaseModel):
 
 
 @router.get("/api/scan/{day}/{number}/report", response_model=ScanReportAnswer)
-def api_scan_report(
-    day: str,
-    number: Annotated[int, InPath(ge=0, le=99999)],
-    experiment: str = "",
-    portal: PortalState = Depends(get_state),
-) -> Response:
-    """How a scan ended, how fast it ran and what it waited for (``geecs_data_utils.scan_report``).
-
-    From the scan's folder alone: no catalog is asked, so a run that the
-    catalog lost, or never got, is read too.
-    """
-    selected = _parse_iso_day(day)
-    exp = experiment or portal.default_experiment
-    if not re.fullmatch(r"\w[\w .-]*", exp):  # it names a folder
-        raise HTTPException(status_code=404, detail=f"no experiment {exp!r}")
-    scans = daily_scan_folder(exp, day=selected)
-    if scans is None:
-        raise HTTPException(status_code=503, detail="the data folder is not set here")
-    try:
-        report = scan_report(scans / scan_folder_name(number))
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=f"no folder of scan {number} on {day}") from exc  # fmt: skip
+def api_scan_report(folder: Path = Depends(_folder_of)) -> Response:
+    """How a scan ended, how fast it ran and what it waited for (``geecs_data_utils.scan_report``)."""
+    report = scan_report(folder)
     body = ScanReportAnswer(report=report, text=render(report))
     # pydantic's own JSON: a number that is not one becomes null
     return Response(body.model_dump_json(), media_type="application/json", headers=_LISTING_HEADERS)  # fmt: skip
+
+
+@router.get("/api/scan/{day}/{number}/log")
+def api_scan_log(folder: Path = Depends(_folder_of)) -> Response:
+    """The scan's ``scan.log`` as it is, a running scan's so far; its times are the scanner's local ones."""
+    try:
+        # read whole, not streamed: a running scan's grows meanwhile
+        text = (folder / "scan.log").read_bytes()
+    except OSError as exc:
+        raise HTTPException(status_code=404, detail=f"{folder.name} has no scan.log") from exc  # fmt: skip
+    return Response(text, media_type="text/plain; charset=utf-8", headers=_LISTING_HEADERS)  # fmt: skip
+
+
+@router.get("/api/scan/{day}/{number}/shots")
+def api_scan_shots(
+    folder: Path = Depends(_folder_of),
+    start: Annotated[int, Query(ge=1)] = 1,
+    count: Annotated[int, Query(ge=1, le=500)] = 100,
+    incomplete: bool = False,
+) -> JSONResponse:
+    """The shot table, a row per fire (``GeecsBluesky/EVENT_SCHEMA.md``): ``count`` rows from the ``start``-th.
+
+    ``incomplete`` keeps the fires that lack a record.
+    """
+    try:
+        rows = shot_rows(folder)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if incomplete:
+        rows = rows[~rows["complete"].astype(bool)]
+    part = rows.iloc[start - 1 : start - 1 + count]
+    # pandas' own JSON: a number that is not one becomes null
+    shown = json.loads(part.to_json(orient="records", double_precision=15))
+    return JSONResponse({"rows": shown, "start": start, "of": len(rows)}, headers=_LISTING_HEADERS)  # fmt: skip
 
 
 @router.get("/api/run/jump/{day}")
