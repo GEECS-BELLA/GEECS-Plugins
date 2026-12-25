@@ -408,7 +408,7 @@ def _native_startup(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, entry) -> d
     pytest.importorskip("aioca")
     from geecs_bluesky.namespace import GeecsNamespace
 
-    (tmp_path / "TestExp").mkdir()
+    (tmp_path / "TestExp").mkdir(exist_ok=True)
     (tmp_path / "TestExp" / "native_devices.yaml").write_text(
         f"schema_version: 1\ndevices:\n  UC_NativeCam: {entry}\n"
     )
@@ -423,10 +423,40 @@ def _native_startup(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, entry) -> d
                 _make_roster(),
                 path_provider=kw["path_provider"],
                 native_devices=kw["native_devices"],
+                panel_devices=kw["panel_devices"],
             )
         ),
     )
     return runpy.run_path(str(STARTUP_PATH), run_name="__not_main__")
+
+
+def _panel_columns(ns: dict) -> list[str]:
+    return [h for d in ns["namespace"]._archived for h in d._column_headers.values()]
+
+
+def test_startup_records_the_archived_measurements_of_the_panel_datas_devices(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "TestExp").mkdir()
+    (tmp_path / "TestExp" / "panel_devices.yaml").write_text(
+        "schema_version: 1\ndevices:\n  U_Jet: {family: easydriver}\n"
+    )
+    ns = _native_startup(
+        monkeypatch, tmp_path, "{kind: aravis_camera, trigger_source: line1}"
+    )
+    assert _panel_columns(ns) == ["U_Jet current", "U_Jet voltage"]
+
+
+def test_startup_opens_without_an_unreadable_panel_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog
+) -> None:
+    (tmp_path / "TestExp").mkdir()
+    (tmp_path / "TestExp" / "panel_devices.yaml").write_text("devices: [not a map\n")
+    ns = _native_startup(
+        monkeypatch, tmp_path, "{kind: aravis_camera, trigger_source: line1}"
+    )
+    assert _panel_columns(ns) == []
+    assert "panel devices not loaded" in caplog.text
 
 
 def test_startup_builds_the_native_registry_into_the_namespace(

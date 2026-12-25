@@ -104,6 +104,8 @@ geecs_bluesky/
                             #   (geecs-epics IOC) as a strict or fly detector; NATIVE_DEVICES.md
   devices/native_motor.py   # NativeMotor — a positioner's EPICS motor records (one stock
                             #   ophyd-async Motor per axis) as Movable children of one noun
+  devices/native_archived.py # NativeArchived — the measurements the archiver keeps of a native
+                            #   device that no noun reads: background telemetry only
   devices/native_setpoint.py # NativeSetpointDevice — a supply's plain records: each settable
                             #   a confirm-on-readback Movable child (NativeSetpoint)
   devices/witness.py        # Witness — a trigger domain's hardware edge count (the registry's
@@ -403,7 +405,12 @@ qserver/                    # the worker: launcher, startup profile, permissions
   roster device's (enabled, built or not) refuses to open, naming both.
   `telemetry()` is the background-telemetry candidate set (a native
   positioner or setpoint device is one — its readbacks; never a native detector: no
-  scalars, and a read would wait for a shot).
+  scalars, and a read would wait for a shot), and with the panel data
+  (`panel_devices.yaml`) every other **measurement the archiver keeps** of a
+  native device, one signal each (`devices/native_archived.NativeArchived`),
+  a device only the panel data names included; the rule is
+  `geecs_schemas.epics.archived` (§ "Background telemetry"). Such a device
+  is recorded, never bound: no plan takes it by name.
 - The scalar devices and children keep their contracts: `CaMotor` (readback
   convergence within the DB tolerance, no `stop()` — GEECS has no universal
   abort), `CaConfirmSettable` (writes one variable, confirms on another),
@@ -1009,6 +1016,18 @@ the claim already made, never a scan folder; a scan folder not under a
 day's `scans/` gets no dump.  A detector's
 native files go to `ScanNNN/<GEECS device>/`; `X.scalars` in the detector
 list records the same columns without files (`save_images: false`).
+
+**What is logged of a native device**: what the archiver keeps, a
+scan records. The archiver's rule (`geecs_schemas.epics.archived`: the
+family's `archive` roles, the device's `archive`, `no_archive` and `omit`)
+is the one copy, and `read_every_shot` says which of them a row takes: the
+measurements (a numeric readback, or a commanded value no readback
+reports), never a setting, a state or a bit. Those a noun does not read
+already are candidates one by one, read whether or not their device is in
+the run, so one unserved record costs one column. An unreadable
+`panel_devices.yaml` costs these columns, not the environment. An IOC that
+dies inside a run leaves its columns at the last value for the rest of it,
+as every native readback's: CA tells the monitor cache nothing.
 
 **Background telemetry**: every scalar the experiment logs (`get='yes'`)
 whose device is not in the run is read into every row as well, softly —

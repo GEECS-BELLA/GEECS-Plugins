@@ -9,14 +9,15 @@ worker's registry, :class:`~geecs_schemas.NativeDevices`) and
 It never needs the DB: given the DB roster it also refuses doubled
 ownership, without it it says it did not check.
 
-Per device (``NATIVE_DEVICES.md`` §10):
+Per device (``NATIVE_DEVICES.md`` §10; the join and the role rule are
+:mod:`geecs_schemas.epics.archived`, which the scan worker reads too):
 
 * the device's **family**: a registry device's ``family_template`` (its
   ``template``, else the kind's :data:`~geecs_schemas.REGISTRY_KIND_FAMILIES`
   default), which its ``panel_devices.yaml`` entry must name too — the rule
   GeecsCanopy's ``NativeSource`` applies; a bench device's panel ``family``;
 * its **archived roles**: the family's ``archive: true`` roles, or — for a
-  family that marks none — the kind's own rule (:func:`default_archive_roles`);
+  family that marks none — the kind's own rule (:func:`~geecs_schemas.epics.archived.default_archive_roles`);
   then the device's ``archive`` opt-ins added and ``no_archive`` /
   ``omit`` removed (``PanelDevice.resolve``);
 * scalars only: never an array, an image, a command or a char-array text
@@ -55,21 +56,15 @@ from geecs_core.pv_naming import (
 )
 from geecs_schemas import (
     ArchivePolicy,
-    EpicsMotor,
     FamilyFile,
-    NativeDevice,
     NativeDevices,
-    PanelDevice,
     PanelDevices,
     Role,
     role_pv,
-    role_places,
 )
+from geecs_schemas.epics.archived import ServedDevice, served_devices
 
 from geecs_archiver.archive_set import ArchiveCandidate, Kind
-
-#: Role types that are never CA scalars the appliance can keep.
-UNARCHIVABLE_ROLE_TYPES: frozenset[str] = frozenset({"array", "image", "command"})
 
 #: Per family kind: the records that say whether the IOC reaches the
 #: hardware, archived under ``include_status`` like the gateway's
@@ -80,53 +75,6 @@ UNARCHIVABLE_ROLE_TYPES: frozenset[str] = frozenset({"array", "image", "command"
 LIVENESS_SUFFIXES: Mapping[str, tuple[str, ...]] = {
     "aravis_camera": ("cam1:AsynIO.CNCT",),
 }
-
-#: The motor record's fields §10's rule archives when its family marks none.
-_MOTOR_DEFAULT_SUFFIXES = frozenset({".RBV", ".VAL", ".DMOV", ".HLS", ".LLS"})
-#: The run lock's record (geecs-epics ``run_lock.db``).
-_RUN_LOCK_SUFFIX = "RUN:Lock"
-
-
-def default_archive_roles(family: FamilyFile) -> set[str]:
-    """The roles §10's per-kind rule archives, for a family whose file marks none.
-
-    A motor: ``.RBV``, ``.VAL``, ``.DMOV`` and the limit switches.  A
-    setpoint device or a sensor: its readbacks, setpoints and bits.  A detector (camera
-    or scope): its settings' readbacks (the ``_RBV`` beside a written
-    record) and the run lock.
-    """
-    if family.kind == "epics_motor":
-        return {r.name for r in family.roles if r.suffix in _MOTOR_DEFAULT_SUFFIXES}
-    if family.kind in ("setpoint_device", "sensor"):
-        return {
-            r.name for r in family.roles if r.type in ("readback", "setpoint", "bit")
-        }
-    return {
-        r.name
-        for r in family.roles
-        if r.write is not None or r.suffix == _RUN_LOCK_SUFFIX
-    }
-
-
-def archived_roles(family: FamilyFile, entry: PanelDevice | None) -> list[Role]:
-    """The device's roles the archiver takes: the family's (or the kind's) defaults, then the device's opt-ins and opt-outs."""
-    if not any(role.archive for role in family.roles):
-        defaults = default_archive_roles(family)
-        family = family.model_copy(
-            update={
-                "roles": [
-                    r.model_copy(update={"archive": r.name in defaults})
-                    for r in family.roles
-                ]
-            }
-        )
-    roles = entry.resolve(family) if entry is not None else list(family.roles)
-    return [r for r in roles if r.archive and is_archivable(r)]
-
-
-def is_archivable(role: Role) -> bool:
-    """Whether the appliance can keep the role: a scalar, never a char array."""
-    return role.type not in UNARCHIVABLE_ROLE_TYPES and role.text != "char_array"
 
 
 def role_kind(role: Role) -> Kind:
@@ -166,122 +114,16 @@ class RegistryPass:
         return bool(self.conflicts or self.unresolved)
 
 
-@dataclass(frozen=True)
-class _Device:
-    """One device the pass archives: its family as it has it, where its records are."""
-
-    name: str
-    entry: PanelDevice | None
-    family: FamilyFile
-    prefix: str
-    axes: tuple[str, ...]
-
-
-def _device(
-    name: str,
-    entry: PanelDevice | None,
-    family: FamilyFile,
-    prefix: str,
-    axes: tuple[str, ...],
-) -> _Device | str:
-    """The device, or why it is skipped (a per-axis family with no axes)."""
-    if family.per_axis and not axes:
-        return f"{name}: a {family.template} device names no axes"
-    return _Device(name, entry, family, prefix, axes)
-
-
-def _registry_device(
-    experiment: str,
-    name: str,
-    native: NativeDevice,
-    entry: PanelDevice | None,
-    families: Mapping[str, FamilyFile],
-) -> _Device | str:
-    """A ``native_devices.yaml`` device: its ``family_template``, which the panel data must match; the derived prefix."""
-    template = native.family_template
-    if entry is not None and entry.family != template:
-        return (
-            f"{name}: native_devices.yaml names family {template!r}, "
-            f"panel_devices.yaml {entry.family!r} (one family per device)"
-        )
-    family = families.get(template)
-    if family is None or not native.accepts_family_kind(family.kind):
-        return f"{name}: no family {template!r} of a kind a {native.kind!r} entry takes"
-    derived = native_device_prefix(experiment, name)
-    if entry is not None and entry.prefix not in (None, derived):
-        return (
-            f"{name}: panel_devices.yaml sets prefix {entry.prefix!r} on a "
-            f"registry device, whose prefix is {derived!r}"
-        )
-    if isinstance(native, EpicsMotor):
-        axes = tuple(native.axes)
-    else:
-        axes = tuple((entry.axes if entry is not None else None) or ())
-    return _device(name, entry, family, derived, axes)
-
-
-def _panel_device(
-    experiment: str, name: str, entry: PanelDevice, families: Mapping[str, FamilyFile]
-) -> _Device | str:
-    """A ``panel_devices.yaml`` device the registry does not list: its own prefix, else the derived one."""
-    family = families.get(entry.family)
-    if family is None:
-        return f"{name}: no family {entry.family!r}"
-    prefix = entry.prefix or native_device_prefix(experiment, name)
-    return _device(name, entry, family, prefix, tuple(entry.axes or ()))
-
-
-def _devices(
-    experiment: str,
-    registry: NativeDevices,
-    panels: PanelDevices,
-    owned: Mapping[str, str] | None,
-    families: Mapping[str, FamilyFile],
-    out: RegistryPass,
-) -> list[_Device]:
-    """Every device the pass archives; conflicts and skips recorded on *out*."""
-    devices: list[_Device | str] = []
-    for name, native in registry.devices.items():
-        twin = None if owned is None else owned.get(normalize_component(name))
-        if twin is not None:
-            out.conflicts.append(
-                f"{name}: in native_devices.yaml and enabled in the GEECS DB as "
-                f"{twin!r} — one owner per device; archived from the DB only"
-            )
-            continue
-        device = _registry_device(
-            experiment, name, native, panels.devices.get(name), families
-        )
-        if isinstance(device, str):
-            out.unresolved.append(device)
-            continue
-        devices.append(device)
-    for name, entry in panels.devices.items():
-        if name in registry.devices:
-            continue
-        twin = None if owned is None else owned.get(normalize_component(name))
-        if twin is not None:
-            devices.append(f"{name}: a bench device the GEECS DB owns ({twin!r})")
-            continue
-        devices.append(_panel_device(experiment, name, entry, families))
-    out.skipped.extend(d for d in devices if isinstance(d, str))
-    return [d for d in devices if isinstance(d, _Device)]
-
-
 def _device_candidates(
-    device: _Device, policy: ArchivePolicy
+    device: ServedDevice, policy: ArchivePolicy
 ) -> list[ArchiveCandidate]:
-    """One device's candidates: its archived roles (per axis, a shared role once at the prefix), then its kind's liveness record."""
-    family = device.family
-    axes = device.axes if family.per_axis else ()
+    """One device's candidates: its archived roles at every place each is served, then its kind's liveness record."""
     out: list[ArchiveCandidate] = []
-    # in role order, each role at every place it is served: a per-axis family's
-    # shared role is the device's one record, archived once and named with no axis
-    for role in archived_roles(family, device.entry):
+    for axis, role in device.archived_places():
         kind = role_kind(role)
         if kind == "setpoint" and not policy.include_setpoints:
             continue
-        out.extend(
+        out.append(
             ArchiveCandidate(
                 role_pv(device.prefix, axis, role),
                 device.name,
@@ -290,7 +132,6 @@ def _device_candidates(
                 role_dtype(role),
                 "registry",
             )
-            for axis, _ in role_places([role], axes)
         )
     if policy.include_status:
         out.extend(
@@ -302,7 +143,7 @@ def _device_candidates(
                 "enum",
                 "registry",
             )
-            for suffix in LIVENESS_SUFFIXES.get(family.kind, ())
+            for suffix in LIVENESS_SUFFIXES.get(device.family.kind, ())
         )
     return out
 
@@ -346,8 +187,20 @@ def derive_native_candidates(
         if db_devices is None
         else {normalize_component(name): name for name in db_devices}
     )
-    out = RegistryPass(db_checked=owned is not None)
-    devices = _devices(experiment, registry, panels, owned, families, out)
+    served = served_devices(
+        registry,
+        panels,
+        prefix_of=lambda name: native_device_prefix(experiment, name),
+        db_owner=lambda name: (owned or {}).get(normalize_component(name)),
+        families=families,
+    )
+    out = RegistryPass(
+        conflicts=[f"{why}; archived from the DB only" for why in served.conflicts],
+        unresolved=served.unresolved,
+        skipped=served.skipped,
+        db_checked=owned is not None,
+    )
+    devices = served.devices
     for device in devices:
         out.candidates.extend(_device_candidates(device, policy))
     if policy.include_status:

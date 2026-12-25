@@ -753,7 +753,9 @@ reads a native axis at that readback PV instead of `pv_name`'s gateway
 spelling. The move path is untouched: `MoveIn` →
 `scan_variable_reference` → the worker's `mv`.
 
-**Archive set** (built: `geecs_archiver.native`, the registry pass;
+**Archive set** (built: `geecs_archiver.native`, the registry pass; the role
+rule and the registry and panel join are `geecs_schemas.epics.archived`, which the
+scan worker reads for its background telemetry too;
 `GeecsArchiver/CLAUDE.md` is the rule as implemented). `derive_candidates`
 reads only DB rows and a native device has none, so the registry pass reads
 `native_devices.yaml` and `panel_devices.yaml` through `config.py`'s

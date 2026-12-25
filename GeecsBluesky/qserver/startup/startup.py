@@ -38,6 +38,7 @@ from geecs_bluesky import environment_stamp
 from geecs_bluesky.config_resolver import ConfigsRepoResolver
 from geecs_bluesky.devices.background import warm_up_on
 from geecs_bluesky.devices.scan_mode import ScanModeControl
+from geecs_bluesky.exceptions import GeecsConfigurationError
 from geecs_bluesky.namespace import GeecsNamespace, motor_targets
 from geecs_bluesky.plan_names import GEECS_PLAN_NAMES
 from geecs_bluesky.plans.claim_scan import GeecsScanPathProvider
@@ -162,6 +163,19 @@ else:
             exc_info=True,
         )
         _catalog = {}
+    # The panel data, read once for which measurements the archiver keeps of
+    # the native devices (background telemetry).  Best-effort: an unreadable
+    # file costs those columns, not the worker.
+    try:
+        _panel_devices = _resolver.resolve_panel_devices()
+    except (GeecsConfigurationError, OSError, ValueError, RuntimeError):
+        logger.warning(
+            "panel devices not loaded — scans record only what "
+            "native_devices.yaml lists of a native device; fix the document "
+            "and reopen the environment",
+            exc_info=True,
+        )
+        _panel_devices = None
     namespace = GeecsNamespace.from_experiment(
         _experiment,
         path_provider=_path_provider,
@@ -175,6 +189,7 @@ else:
         # best-effort: an unreadable registry fails the environment open —
         # configured but broken is not "no native devices".
         native_devices=_resolver.resolve_native_devices(),
+        panel_devices=_panel_devices,
     )
     _DEVICE_NAMES = namespace.export_into(globals())
     _profiles = TriggerProfiles.from_resolver(_resolver, experiment=_experiment)

@@ -424,6 +424,12 @@ looked for these streams sees the runs it saw before.
 
 ## Background telemetry columns
 
+A native EPICS device has no `get` column; what is subscribed of it is the
+measurements the archiver keeps (`geecs_schemas.epics.archived`), a device
+only `panel_devices.yaml` names included, as `<device>-<record>` keys with a
+`Device record` header. Those its registry entry does not list are read here
+even when the device is in the run.
+
 Every subscribed scalar of the experiment whose device is **not** in the
 run — not a detector, not the owner of a listed `.scalars` view, not a
 streamed device, not a scan motor — rides in every row of the run's
@@ -434,7 +440,7 @@ outside the run contributes its scalars and its `acq_timestamp` as its
 monitor cache holds them (the last frame's), so a row's alignment to that
 device is checkable.  A reading the gateway marks INVALID (a dead device's
 stale readbacks) is `NaN`; a device the probe dropped (the start
-document's `background_dropped`) has no columns in that run; the columns
+document's `background_dropped`) lacks the columns that did not answer in that run; the columns
 carry their `Device Variable` headers in `geecs_scalar_headers`, so the
 s-file has them like any other.  The run-level `baseline` stream (two
 open/close rows) that preceded this is gone: a reader that looked for it
