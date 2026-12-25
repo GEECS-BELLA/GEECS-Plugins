@@ -47,10 +47,6 @@ ExecStart=@POETRY@ run geecs-scanner --experiment ${GEECS_EXPERIMENT} $GEECS_SCA
 # too, so a submit can reopen a stale environment first.
 # Not a site value — the same path on every host.
 Environment=GEECS_TILED_WRITER_STATE=/var/lib/geecs-tiled-writer
-# The scanner's own state: the shared scan-log list
-# (/var/lib/geecs-scanner/scan_log_variables.json, read through
-# $STATE_DIRECTORY). systemd creates it owned by User=.
-StateDirectory=geecs-scanner
 Restart=on-failure
 RestartSec=5
 # Nothing in flight belongs to this process — a scan continues on the

@@ -299,28 +299,6 @@ def test_scan_info_callback_ignores_runs_without_a_folder(tmp_path, caplog):
     assert "does not exist" in caplog.text
 
 
-def test_a_scan_log_list_is_one_json_key_and_scan_info_still_parses(tmp_path):
-    import json
-    from configparser import ConfigParser
-
-    names = ["U_Hexapod:ypos", "U_ESP:Position.Axis 1", "U_X:a=b", "U_X:a=b"]
-    lines = scan_info_lines(
-        {"plan_name": "count", "num_points": 2, "geecs": {"scan_log_variables": names}}
-    )
-    path = tmp_path / "ScanInfoScan003.ini"
-    path.write_text("".join(lines))
-    # The legacy section is untouched by the new one (strict ConfigParser:
-    # a duplicate key would blank the whole file for every reader).
-    assert read_scan_info(path)["Plan"] == "count"
-    parser = ConfigParser(interpolation=None)
-    parser.optionxform = str
-    parser.read(path)
-    assert json.loads(parser["Scan Log"]["Variables"]) == names
-    # No list, no section.
-    plain = "".join(scan_info_lines({"plan_name": "count", "geecs": {}}))
-    assert "[Scan Log]" not in plain
-
-
 @pytest.mark.parametrize(
     ("value", "section"),
     [
@@ -355,7 +333,7 @@ def test_scan_info_is_replaced_atomically_and_stays_readable(tmp_path):
         "uid": "u",
         "scan_folder": str(folder),
         "plan_name": "count",
-        "geecs": {"scan_log_variables": ["U_S1H:Current"]},
+        "geecs": {"scan_type": "electron-beams"},
     }
     cb("start", start)
     ini = folder / "ScanInfoScan004.ini"
@@ -364,7 +342,7 @@ def test_scan_info_is_replaced_atomically_and_stays_readable(tmp_path):
     assert ini.stat().st_ino != first  # replaced, never truncated in place
     assert ini.stat().st_mode & 0o777 == 0o644
     assert read_scan_info(ini)["ScanEndInfo"] == "success"
-    assert "[Scan Log]" in ini.read_text()
+    assert "[Scan Type]" in ini.read_text()
     assert sorted(p.name for p in folder.iterdir()) == ["ScanInfoScan004.ini"]
 
 

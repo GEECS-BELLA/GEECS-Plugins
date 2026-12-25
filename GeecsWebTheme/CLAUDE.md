@@ -55,8 +55,8 @@ keyboard), so it sets the vocabulary rather than inheriting a compromise.
   adds only the drawer, the dialog helper, the density control, the
   drawer picker and the toast. Do not make a *styled* component depend on it.
 - **One drawer picker.** `GeecsKit.picker(opts)` is every "Add …" drawer
-  that adds several things to a list — the scanner's devices and scan-log
-  variables, the logbook's lookup columns: search, click to toggle,
+  that adds several things to a list — the scanner's devices, the
+  logbook's lookup columns: search, click to toggle,
   shift-click for a range, Select all shown / Clear, one Add for the lot,
   Enter adding the picks (or the one pickable row left), an optional
   `room()` it never selects past, `refresh()` that keeps the picks when the

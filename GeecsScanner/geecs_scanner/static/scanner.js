@@ -736,7 +736,6 @@
     return Promise.all([api("/api/devices"), api("/api/settables"), api("/api/scan-variables")]).then(function (res) {
       S.devices = res[0]; S.settables = res[1].items || []; S.settablesNote = res[1].detail || ""; S.variables = res[2];
       renderDeviceLists();
-      document.dispatchEvent(new CustomEvent("scanner:devices-refreshed"));
     }).catch(function (e) { showError("Reading the device lists again failed: " + e.message + " — reload the page"); });
   }
 

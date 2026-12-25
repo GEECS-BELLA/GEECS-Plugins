@@ -72,8 +72,6 @@ without a worker.
 | `POST /api/trajectory` | the preview of a sweep's points (body bounded at 256 KiB) |
 | `GET /api/shot-gate?trigger_profile=` | the shot gate of the profile the form submits under, for the chip |
 | `GET /api/optimization` · `POST /api/optimization/best` | the latest optimization iteration; move to a completed run's recorded best positions |
-| `GET` · `PUT /api/scan-log-variables` | the shared scan-log list every scan records |
-| `GET /api/logged-variables` | every variable of the experiment and whether scans record it (the picker) |
 | `GET /api/calibration` | the stored `shot_offsets.yaml`, summarized |
 | `POST /api/calibration/check` · `/measure` | `check_shot_sync` / `measure_shot_offsets` queue items over `{devices[], trigger_profile, tolerance_s | shots, write}`; idle-only |
 | `POST /api/configs/presets/{name}` | `{preset, overwrite, operator}` → `presets/<name>.yaml` committed to the configs repo's main by the configurator (`--configurator-url`) as the operator's; 409 `exists` without `overwrite`, 409 `conflict` when it changed meanwhile; refused with no configurator |

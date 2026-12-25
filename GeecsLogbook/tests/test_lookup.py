@@ -77,7 +77,7 @@ def day(tmp_path: Path) -> Path:
     _scan(tmp_path, 2, listed=listed, sfile=[header, ["1", "1", "15.1", "1.25", "312"]])
     # Still running: the ini names the list, no s-file yet.
     _scan(tmp_path, 3, listed=listed, ini=UNFINALISED_INI)
-    # Before the feature: no [Scan Log] section.
+    # No [Scan Log] section.
     _scan(tmp_path, 4, sfile=[header, ["1", "1", "15.1", "1.30", "312"]])
     return tmp_path
 
@@ -121,7 +121,7 @@ class TestStartValues:
         scan = read_day(DAY, "Undulator", base_directory=tmp_path).scans[0]
         assert scan.values_state == "no_shots" and scan.start_values is None
 
-    def test_a_scan_before_the_feature_shows_nothing(self, day: Path) -> None:
+    def test_a_scan_without_a_list_shows_nothing(self, day: Path) -> None:
         scan = next(
             s
             for s in read_day(DAY, "Undulator", base_directory=day).scans
@@ -192,6 +192,19 @@ class TestDayLookup:
         )
         assert rows[4].values["U_S1H Current"] == "1.30"
         assert rows[1].status == "success" and rows[1].state == "ok"
+
+    def test_with_no_list_the_table_starts_empty_and_every_column_is_offered(
+        self, tmp_path: Path
+    ) -> None:
+        _scan(tmp_path, 1, sfile=[["Shotnumber", "U_A x"], ["1", "2.5"]])
+        summary = read_day(DAY, "Undulator", base_directory=tmp_path)
+        table = day_lookup(summary)
+        assert table.default_columns == table.shown == []
+        assert "U_A x" in {c.name for c in table.columns}
+        assert day_lookup(summary, ["U_A x"]).rows[0].values == {"U_A x": "2.5"}
+        page = TestClient(create_app("Undulator", base_directory=tmp_path))
+        html = page.get(f"/day/{DAY.isoformat()}").text
+        assert "data-lookup" in html and "recorded list" not in html
 
     def test_asked_columns_replace_the_defaults(self, day: Path) -> None:
         table = day_lookup(

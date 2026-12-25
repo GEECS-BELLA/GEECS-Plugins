@@ -353,31 +353,6 @@
 
     </div>
 
-    {# =================== SCAN LOG LIST =================== #}
-    <div class="grid trio thirds">
-
-      <section id="scanlog-list" class="panel" aria-labelledby="sl-h">
-        <header>
-          <span class="eyebrow" id="sl-h">scan log · start values</span>
-          <span class="chip" data-state="unknown" id="sl-chip">—</span>
-        </header>
-        <div class="body">
-          <div class="row">
-            <button class="btn sm" type="button" data-drawer-open="drw-scanlog" id="btn-sl-open">Add variables…</button>
-            <span class="spacer"></span>
-            <span class="dim note" id="sl-hint"></span>
-          </div>
-          <ul class="sl-chips" id="sl-chips" data-empty="Nothing chosen: scans record no start values in the logbook."></ul>
-        </div>
-        <footer>
-          <div class="row">
-            <span class="dim note">One list for the whole experiment, shared by every operator. Saved as you edit; each scan's logbook entry shows these variables' values at its first shot.</span>
-          </div>
-        </footer>
-      </section>
-
-    </div>
-
     <p class="dim footnote">Keys: <kbd>P</kbd> pause / resume · <kbd>S</kbd> stop · <kbd>N</kbd> new scan · <kbd>Esc</kbd> closes a drawer.</p>
   </main>
 </div>
@@ -401,26 +376,6 @@
     </div>
     <nav class="picklist" id="devlist" aria-label="Devices"></nav>
     <span class="dim note">A device the gateway does not serve does not appear. Added rows save images and are required until you say otherwise.</span>
-  </div>
-</aside>
-
-<aside class="drawer" id="drw-scanlog" role="dialog" aria-modal="false" aria-labelledby="drw-scanlog-title" aria-hidden="true" data-open="false">
-  <header>
-    <span class="eyebrow" id="drw-scanlog-title">add to the scan log</span>
-    <button class="btn sm ghost" type="button" data-drawer-close>Close</button>
-  </header>
-  <div class="body">
-    <div class="field"><label for="slq">search</label><input id="slq" placeholder="Device or variable…" autocomplete="off"><span class="hint" id="slq-hint"></span></div>
-    <div class="row">
-      <button class="btn primary sm" type="button" id="btn-sl-add" disabled>Add</button>
-      <button class="btn sm ghost" type="button" id="btn-sl-all">Select all shown</button>
-      <button class="btn sm ghost" type="button" id="btn-sl-none" disabled>Clear</button>
-      <span class="spacer"></span>
-      <span class="dim note">click to select · shift-click for a range · Enter adds</span>
-    </div>
-    <span class="err-note" id="btn-sl-room" role="status"></span>
-    <nav class="picklist" id="sl-list" aria-label="Variables"></nav>
-    <span class="dim note">Only logged variables (get = yes) can be added: every scan records them while background telemetry is on (the default). The list is shared by every operator of this experiment.</span>
   </div>
 </aside>
 
@@ -546,7 +501,6 @@
 <script src="{{ url_for('scanner_static', path='scan-sounds.js').path }}" defer></script>
 <script src="{{ url_for('scanner_static', path='event-stream.js').path }}" defer></script>
 <script src="{{ url_for('scanner_static', path='scanner.js').path }}" defer></script>
-<script src="{{ url_for('scanner_static', path='scan-log-list.js').path }}" defer></script>
 {% if configurator %}{# the embedded editor (the configurator's mount contract): the theme's form.js from this process, embed.js from the configurator #}
 <script src="{{ root }}/theme/form.js" defer></script>
 <script src="{{ configurator }}/static/embed.js" defer></script>{% endif %}

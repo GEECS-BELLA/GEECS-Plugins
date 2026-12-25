@@ -19,7 +19,6 @@ from geecs_scanner.service import ScannerService, gateway
 from geecs_scanner.service.demo import DemoGateway, DemoQueueClient
 from geecs_scanner.service.errors import ScannerError
 from geecs_scanner.service.models import ReopenIn
-from geecs_scanner.service.scan_log_list import DbLoggedVariables
 from geecs_scanner.service.settables import DbSettables
 
 _PKG = Path(__file__).resolve().parents[1] / "geecs_scanner"
@@ -147,20 +146,18 @@ class _Db:
 def test_every_list_kept_from_the_db_is_read_again_after_a_reopen(service: ScannerService) -> None:  # fmt: skip
     db = _Db()
     service._settables = DbSettables("Demo", db=db)
-    service._logged_variables = DbLoggedVariables("Demo", db=db)
 
     def lists() -> list[set[str]]:
         return [
             {i.name.split(":")[0] for i in service.settables().items},
-            {i.name.split(":")[0] for i in service.logged_variables().items},
         ]
 
-    assert lists() == [{"U_Old"}] * 2
+    assert lists() == [{"U_Old"}]
     db.devices.append("U_New")
-    assert lists() == [{"U_Old"}] * 2  # kept
+    assert lists() == [{"U_Old"}]  # kept
     before = service.status().reopens
     service.reopen_environment(ReopenIn())
-    assert lists() == [{"U_Old", "U_New"}] * 2
+    assert lists() == [{"U_Old", "U_New"}]
     assert service.status().reopens == before + 1
 
 

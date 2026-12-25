@@ -12,8 +12,8 @@ from typing import Any
 #: Error kinds → HTTP status.  ``policy_refusal`` is the operator-facing
 #: "not now / not like this" (an unacknowledged preflight question, a
 #: verb refused while a plan runs); ``invalid_request`` is a document
-#: that cannot become a plan call at all; ``conflict`` is an edit made
-#: from a stale version (the scan-log list), answered with the current one;
+#: that cannot become a plan call at all; ``conflict`` is a preset another
+#: save changed meanwhile;
 #: ``peer_unreachable`` is the interlock server not answering, or answering
 #: off its contract (the configurator's client keeps ``manager_unreachable``).
 HTTP_STATUS: dict[str, int] = {

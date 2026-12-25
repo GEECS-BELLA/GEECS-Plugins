@@ -35,7 +35,7 @@ class LookupColumn(BaseModel):
     name: str = Field(description='The s-file column, "Device Variable"')
     scans: int = Field(description="How many of the day's scans recorded it")
     listed: bool = Field(
-        description="On some scan's scan-log list (the scanner's shared list)"
+        description="On the list some old scan recorded (its ini's [Scan Log])"
     )
 
 
@@ -63,7 +63,7 @@ class DayLookup(BaseModel):
     )
     default_columns: list[str] = Field(
         default_factory=list,
-        description="The scan-log lists' variables, in list order (the panel's first view)",
+        description="The variables on the lists old scans recorded, in list order (the panel's first view); empty on any other day",
     )
     shown: list[str] = Field(default_factory=list, description="The columns in rows")
     rows: list[LookupRow] = Field(default_factory=list)
@@ -77,8 +77,8 @@ def day_lookup(summary: DaySummary, asked: Optional[list[str]] = None) -> DayLoo
     summary : DaySummary
         The day as :func:`~geecs_logbook.scan_reader.read_day` listed it.
     asked : list of str, optional
-        Columns to fill (``"Device Variable"``). ``None`` means the day's
-        scan-log lists — what the scanner asked every scan to show.
+        Columns to fill (``"Device Variable"``). ``None`` means the
+        lists the day's scans recorded, which only old scans did.
     """
     default: list[str] = []
     for scan in summary.scans:

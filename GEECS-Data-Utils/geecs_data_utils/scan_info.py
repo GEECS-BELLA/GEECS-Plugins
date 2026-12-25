@@ -14,8 +14,8 @@ own, and they disagreed (#1061 rows 3.6/3.7/3.8):
   ``{day}/scans/ScanNNN`` folder: pure path arithmetic, nothing created.
 - :func:`read_scan_info_file` — the raw ``[Scan Info]`` parse;
   :func:`read_scan_info_sections` — every section from the same one
-  parse; :func:`scan_log_variables` — the ``[Scan Log]`` list the web
-  scanner stamps; :func:`scan_type_name` — the ``[Scan Type]`` it stamps;
+  parse; :func:`scan_log_variables` — the ``[Scan Log]`` list old
+  scans carry; :func:`scan_type_name` — the ``[Scan Type]`` the web scanner stamps;
   :class:`ScanInfoRecord` — the same facts typed (finite floats only);
   :func:`is_noscan` — "no variable was stepped".
 - :func:`classify_end_info` / :func:`end_info_reason` — the scan's outcome
@@ -187,10 +187,9 @@ def read_scan_info_sections(ini_path: Union[Path, str]) -> dict[str, dict[str, s
 def scan_log_variables(sections: dict[str, dict[str, str]]) -> list[str]:
     """The ``Device:Variable`` names of the ini's ``[Scan Log]`` section.
 
-    The web scanner's shared scan-log list as the worker recorded it for
-    this scan: one key, ``Variables``, holding a JSON list.  Empty when the
-    section is absent (any scan before the feature, or submitted without a
-    list) or malformed.
+    A list old scans recorded, written by nothing now: one key,
+    ``Variables``, holding a JSON list.  Empty when the section is absent
+    or malformed.
     """
     raw = sections.get("Scan Log", {}).get("Variables", "")
     if not raw:

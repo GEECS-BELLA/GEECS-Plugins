@@ -116,8 +116,8 @@ class ScanSummary(BaseModel):
         The scan folder's own name (``Scan005``; a lenient parse may accept
         another padding), for readers that go back to the folder.
     scan_log_variables : list of str
-        The web scanner's scan-log list as the scan recorded it (the ini's
-        ``[Scan Log]`` section): ``Device:Variable`` names. Empty for a
+        The list an old scan recorded (the ini's ``[Scan Log]`` section,
+        written by nothing now): ``Device:Variable`` names. Empty for a
         scan without one.
     stamped_type : str or None
         The scan type the scan was submitted with (the ini's

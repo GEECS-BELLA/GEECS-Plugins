@@ -71,7 +71,6 @@ from geecs_scanner.service.models import (
     ProgressOut,
     QueueOut,
     QueueRow,
-    LoggedVariablesOut,
     ReadbackOut,
     ReopenIn,
     ReopenOut,
@@ -79,8 +78,6 @@ from geecs_scanner.service.models import (
     SavePresetOut,
     SetupDiffOut,
     SetupDiffRow,
-    ScanLogListIn,
-    ScanLogListOut,
     ScanLogOut,
     ScanVariableOut,
     SettablesOut,
@@ -196,8 +193,6 @@ class ScannerService:
         settables: Any = None,
         readback: Any = None,
         heartbeat_path: Optional[Path] = None,
-        scan_log_list: Any = None,
-        logged_variables: Any = None,
         presets: Any = None,
         shot_gates: Any = None,
         interlocks: Any = None,
@@ -228,8 +223,6 @@ class ScannerService:
 
             shot_gates = ShotGateWatches()
         self._shot_gates = shot_gates
-        self._scan_log_list = scan_log_list
-        self._logged_variables = logged_variables
         if presets is None:
             from geecs_scanner.service.preset_saver import NoConfigurator
 
@@ -311,33 +304,6 @@ class ScannerService:
             native = NativeReadbacks(self.resolver, self.experiment)
             self._readback = CaReadback(self.experiment, native=native)
         return self._readback
-
-    # ------------------------------------------------------------ scan-log list
-
-    def _scan_log(self) -> Any:
-        # In memory unless the process injects the file store (__main__):
-        # a service built in a test never reads or writes a home directory.
-        if self._scan_log_list is None:
-            from geecs_scanner.service.scan_log_list import MemoryListStore, ScanLogList
-
-            self._scan_log_list = ScanLogList(MemoryListStore())
-        return self._scan_log_list
-
-    def scan_log_list(self) -> ScanLogListOut:
-        """The shared scan-log list and its version."""
-        return self._scan_log().get()
-
-    def save_scan_log_list(self, body: ScanLogListIn) -> ScanLogListOut:
-        """Replace the list; a stale *version* is a ``conflict`` carrying the current one."""
-        return self._scan_log().put(body.variables, body.version)
-
-    def logged_variables(self) -> LoggedVariablesOut:
-        """Every variable of the experiment with its ``get='yes'`` flag (the picker)."""
-        if self._logged_variables is None:
-            from geecs_scanner.service.scan_log_list import DbLoggedVariables
-
-            self._logged_variables = DbLoggedVariables(self.experiment)
-        return self._logged_variables.logged_variables()
 
     async def readback(
         self, variable: str, *, units: str = "", word: bool = False
@@ -728,9 +694,6 @@ class ScannerService:
         md: dict[str, Any] = {"geecs": {"submission": record.model_dump(mode="json")}}
         if body.operator:
             md["geecs"]["operator"] = body.operator
-        scan_log_variables = self._scan_log().for_submission()
-        if scan_log_variables:
-            md["geecs"]["scan_log_variables"] = scan_log_variables
         # Read outside the lock: an HTTP round trip must never hold Stop or
         # Pause behind it. A switch needs an idle, empty queue, so the only
         # race is a switch landing between this read and the add of a scan
@@ -1253,7 +1216,7 @@ class ScannerService:
 
     def _forget_device_lists(self) -> None:
         """Have the lists kept from the GEECS DB read again; an injected source without ``forget`` keeps none."""
-        for source in (self._settables, self._logged_variables, self._device_list):
+        for source in (self._settables, self._device_list):
             forget = getattr(source, "forget", None)
             if forget is not None:
                 forget()

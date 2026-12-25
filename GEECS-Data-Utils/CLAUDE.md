@@ -19,7 +19,7 @@ geecs_data_utils/
                                #   read_scan_info_file + ScanInfoRecord (finite
                                #   floats), read_scan_info_sections (every section,
                                #   one parse, interpolation off) + scan_log_variables
-                               #   (the web scanner's [Scan Log] list), scan_type_name
+                               #   (the [Scan Log] list old scans carry), scan_type_name
                                #   (its [Scan Type] stamp), is_noscan,
                                #   classify_end_info, scan_start_time (the
                                #   start-time ladder) + LABVIEW_EPOCH_OFFSET — the one
