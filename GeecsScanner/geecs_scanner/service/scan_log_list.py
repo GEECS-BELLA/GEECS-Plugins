@@ -219,14 +219,14 @@ def build_logged_variables(
 class DbLoggedVariables:
     """The experiment's variables and their ``get='yes'`` flag, kept until :meth:`forget`.
 
-    The same cached read as :class:`~geecs_scanner.service.settables.DbSettables`
-    (:class:`~geecs_scanner.service.settables.CachedDbRead`), dropped with it
+    The same cached read as the device list's
+    (:class:`~geecs_scanner.service.db_read.CachedDbRead`), dropped with it
     when the worker environment reopens; a failed read is reported and not
     cached.
     """
 
     def __init__(self, experiment: str, *, db: Any = None) -> None:
-        from geecs_scanner.service.settables import CachedDbRead
+        from geecs_scanner.service.db_read import CachedDbRead
 
         self._read = CachedDbRead(
             lambda db: build_logged_variables(

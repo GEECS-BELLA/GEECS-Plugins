@@ -17,6 +17,13 @@ the ones this device lets be written. That resolution reads the registry
 alone, so a device of the panel file that is not in it yet, and is in the GEECS
 DB, is written through the gateway by its DB names (``trigger_by_gateway``).
 
+What a scan or a move may name is ``scan_as``, on the variable it writes: a
+numeric settable of the GEECS DB, or a native device's scan axis
+(:func:`.native_axes.native_axes`). The **scannable view** is those variables
+alone, asking the IOCs for nothing else. There a device is native only when
+the registry has it, as the worker takes it: one of the panel file alone is
+still scanned by its DB names.
+
 Metadata the files and the DB do not give (a writable's units, limits or
 options, the words a native bit reads as) and whether each device is connected
 are one batched CA read per request; a PV that does not answer costs its own
@@ -27,29 +34,33 @@ fields alone. A channel takes longer to connect than one request waits, so
 from __future__ import annotations
 
 import logging
+import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Optional
 
 from geecs_scanner.service.ca_thread import CA_THREAD
+from geecs_scanner.service.db_read import CachedDbRead
 from geecs_scanner.service.models import DeviceListOut, DeviceOut, DeviceVariableOut
+from geecs_scanner.service.native_axes import native_axes
 from geecs_scanner.service.native_readback import (
     DeviceFiles,
     NoReadback,
     device_prefix,
     readback_pv,
 )
-from geecs_scanner.service.native_settables import CtrlReader, _metadata
 from geecs_scanner.service.readback import not_live
-from geecs_scanner.service.settables import CachedDbRead, DbSettables
 
 logger = logging.getLogger(__name__)
 
 #: Reads a warm-up makes at most, and the seconds it waits after one a source did not answer.
 WARM_TRIES, WARM_PAUSE_S = 10, 5.0
 
-#: What each PV of the live read fills in, given its reading (``None``: no answer).
-_Asks = list[tuple[str, Callable[[Any], None]]]
+#: Reads each PV's control metadata (``None`` per PV that did not answer).
+CtrlReader = Callable[[Sequence[str]], Sequence[Any]]
+
+#: What each PV of the live read fills in, given its reading (``None``: no answer), and whether the scannable view needs it.
+_Asks = list[tuple[str, Callable[[Any], None], bool]]
 
 #: What a trigger profile's write gives, by the scan worker's kind of value.
 _PROFILE_GIVES = {"enum": "word", "numeric": "number", "command": "command"}
@@ -71,6 +82,32 @@ class _Sources:
             self.details.append(why)
             self.complete = self.complete and value is not None
         return value
+
+
+def _metadata(
+    role: Any,
+    ctrl: Any,  # Any: geecs_schemas.Role; a reading, or None
+) -> tuple[str, Optional[float], Optional[float]]:
+    """Units and limits by the schema's precedence; equal limits are none.
+
+    Units: the record's ``EGU`` wins when it has one, else the role's
+    (``Role.units``: "where the record carries none").  Limits: the role's
+    own where the family gives them (the bridge's bounds where the record
+    enforces none), else the control limits — GeecsCanopy's gate's order.
+    """
+    record_units = str(getattr(ctrl, "units", "") or "").strip()
+    units = record_units or role.units or ""
+    low, high = role.limits or (
+        getattr(ctrl, "lower_ctrl_limit", None),
+        getattr(ctrl, "upper_ctrl_limit", None),
+    )
+    try:
+        low, high = float(low), float(high)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return str(units or "").strip(), None, None
+    if not (math.isfinite(low) and math.isfinite(high)) or low >= high:
+        return str(units or "").strip(), None, None
+    return str(units or "").strip(), low, high
 
 
 def _hazard(
@@ -125,8 +162,12 @@ def _fill(out: DeviceVariableOut, role: Any) -> Callable[[Any], None]:
 
 
 def _needs_live(out: DeviceVariableOut, role: Any) -> bool:
-    """Whether the family leaves out what an editor of this writable needs."""
-    if not out.writable or role.type in ("bit", "command") or out.kind == "text":
+    """Whether the family leaves out what an editor of this writable, or a scan of it, needs."""
+    if (
+        not (out.writable or out.scan_as)
+        or role.type in ("bit", "command")
+        or out.kind == "text"
+    ):
         return False
     return not (role.choices if out.kind == "choice" else role.limits and role.units)
 
@@ -161,8 +202,6 @@ class DeviceList:
         The experiment (the DB's and the PV prefix's).
     resolver : ConfigsRepoResolver-like
         Reads the device files and the operator policy, per request.
-    roster : DbSettables
-        The scanner's one kept read of the DB's variable rows.
     db : GeecsDb-like, optional
         Tests inject a double.
     read_ctrl : callable, optional
@@ -174,14 +213,17 @@ class DeviceList:
         self,
         experiment: str,
         resolver: Any,
-        roster: DbSettables,
         *,
         db: Any = None,
         read_ctrl: Optional[CtrlReader] = None,
     ) -> None:
         self._experiment = experiment
         self._files = DeviceFiles(resolver)
-        self._roster = roster
+        self._rows = CachedDbRead(
+            lambda db: dict(db.get_experiment_device_variables(experiment)),
+            what="device variables",
+            db=db,
+        )
         self._served = CachedDbRead(
             lambda db: (
                 db.get_subscribed_variables(experiment),
@@ -194,12 +236,12 @@ class DeviceList:
 
     def forget(self) -> None:
         """Read the DB again on the next request (the files always are)."""
-        self._roster.forget()
+        self._rows.forget()
         self._served.forget()
 
-    def devices(self) -> DeviceListOut:
-        """Both sources' devices by name, with the live metadata, and why a part is missing."""
-        return self._read()[0]
+    def devices(self, *, scannable: bool = False) -> DeviceListOut:
+        """Both sources' devices by name, with the live metadata, and why a part is missing; *scannable*: only what can be scanned."""
+        return self._read(scannable=scannable)[0]
 
     def warm(self, *, pause: Callable[[float], None] = time.sleep) -> None:
         """Read the list until its PVs have connected: every source read, and nothing new answering (or :data:`WARM_TRIES`)."""
@@ -222,7 +264,7 @@ class DeviceList:
             "" if out.complete else f"; incomplete: {out.detail}",
         )
 
-    def _read(self) -> tuple[DeviceListOut, int, set[str]]:
+    def _read(self, *, scannable: bool = False) -> tuple[DeviceListOut, int, set[str]]:  # fmt: skip
         """The list, how many PVs it asked, and those that did not answer."""
         from geecs_core.pv_naming import normalize_component
         from geecs_schemas import OperatorPolicy
@@ -236,11 +278,14 @@ class DeviceList:
             policy = OperatorPolicy()
         asks: _Asks = []
         native, named, registered = self._native(policy, asks, sources)
-        rows = sources.take(*self._roster.db_rows())
-        owned = {normalize_component(name) for name in named}
+        rows = sources.take(*self._rows.get())
+        in_registry = {normalize_component(name) for name in registered or ()}
+        owned = in_registry if scannable else {normalize_component(n) for n in named}
         both = sorted(d for d in rows or () if normalize_component(d) in owned)
         if both:
             details.append(f"in the GEECS DB too, taken as native: {', '.join(both)}")
+        if refused := [d for d in both if normalize_component(d) in in_registry]:
+            details.append(f"the worker refuses to open while the GEECS DB enables a device of the native device registry: {', '.join(refused)}")  # fmt: skip
         mine = {d: r for d, r in (rows or {}).items() if d not in both}
         in_db = {normalize_component(d) for d in both}
         for device in native:
@@ -249,9 +294,14 @@ class DeviceList:
             absent = registered is not None and device.name not in registered
             device.trigger_by_gateway = here and absent
         found = native + (self._gateway(mine, policy, asks, sources) if mine else [])
-        pvs = list(dict.fromkeys(pv for pv, _ in asks))
+        if scannable:
+            asks = [ask for ask in asks if ask[2]]
+            for device in found:
+                device.variables = [v for v in device.variables if v.scan_as]
+            found = [device for device in found if device.variables]
+        pvs = list(dict.fromkeys(pv for pv, _, _ in asks))
         answers = dict(zip(pvs, self._read_ctrl(pvs))) if pvs else {}
-        for pv, take in asks:
+        for pv, take, _ in asks:
             take(answers.get(pv))
         found.sort(key=lambda d: d.name.casefold())
         out = DeviceListOut(devices=found, complete=sources.complete, detail="; ".join(details))  # fmt: skip
@@ -269,16 +319,23 @@ class DeviceList:
         native = read or NativeDevices()
         panel = sources.take(*self._files.panel()) or PanelDevices()
         names = list(dict.fromkeys([*native.devices, *panel.devices]))
+        scans = {(a.device, a.axis, a.role): a.variable for a in native_axes(native, self._experiment)}  # fmt: skip
         out = []
         for name in names:
             try:
-                out.append(self._native_device(name, native, panel, policy, asks))
+                out.append(self._native_device(name, native, panel, policy, asks, scans))  # fmt: skip
             except KeyError as exc:  # the files disagree, or give no axes
                 sources.details.append(str(exc.args[0]))
         return out, names, None if read is None else set(native.devices)
 
     def _native_device(
-        self, name: str, native: Any, panel: Any, policy: Any, asks: _Asks
+        self,
+        name: str,
+        native: Any,
+        panel: Any,
+        policy: Any,
+        asks: _Asks,
+        scans: Mapping[tuple[str, Optional[str], str], str],
     ) -> DeviceOut:
         from geecs_bluesky.qs_client import native_profile_writes
         from geecs_core.pv_naming import DEVICE_STATUS_VARIABLE
@@ -308,6 +365,7 @@ class DeviceList:
             if role.type in ("array", "image") or not spellings:
                 continue
             write = role.name in writable
+            scan_as = scans.get((name, axis, role.name))
             read: Optional[str] = None
             try:
                 read = readback_pv(prefix, axis, role, roles, axes)
@@ -335,23 +393,24 @@ class DeviceList:
                 trigger=_PROFILE_GIVES.get(in_profile.get(role.name, ""))
                 if write and not axis
                 else None,
+                scan_as=scan_as,
                 readback_pv=read,
                 setpoint_pv=role_pv(prefix, axis, role, write=True) if write else None,
                 **_kind(role),
             )
             out.variables.append(var)
-            if var.setpoint_pv and _needs_live(var, role):
-                asks.append((var.setpoint_pv, _fill(var, role)))
+            if _needs_live(var, role):
+                asks.append((role_pv(prefix, axis, role, write=True), _fill(var, role), bool(scan_as)))  # fmt: skip
             if read and role.type in ("bit", "command"):
                 var.reads = None
                 # a check reads the role's own record, a request's too
-                asks.append((role_pv(prefix, axis, role), _fill_reads(var)))
+                asks.append((role_pv(prefix, axis, role), _fill_reads(var), False))
         # its own `connected` role says it, else how its first readable variable reads
         state = next((v for v in out.variables if v.role == DEVICE_STATUS_VARIABLE), None)  # fmt: skip
         readable = [v.readback_pv for v in out.variables if v.readback_pv]
         probe = state.readback_pv if state else next(iter(readable), None)
         if probe:
-            asks.append((probe, _connected(out, state=state is not None)))
+            asks.append((probe, _connected(out, state=state is not None), False))
         return out
 
     # ------------------------------------------------------ LabVIEW devices
@@ -390,7 +449,7 @@ class DeviceList:
                         readback_pv=status,
                     )
                 )
-            asks.append((status, _connected(device, state=True)))
+            asks.append((status, _connected(device, state=True), False))
             out.append(device)
         return out
 
@@ -427,6 +486,9 @@ class DeviceList:
             if var.vartype in ("choice", "string", "path")
             else "number",
             hazard=var.settable and _hazard(policy, device, family, var.name),
+            scan_as=(var.name.strip() or None)
+            if var.settable and var.vartype == "numeric"
+            else None,
             readback_pv=read,
             setpoint_pv=setpoint_pv(read) if var.settable else None,
         )

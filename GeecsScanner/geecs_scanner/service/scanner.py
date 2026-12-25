@@ -83,7 +83,6 @@ from geecs_scanner.service.models import (
     ScanLogListOut,
     ScanLogOut,
     ScanVariableOut,
-    SettablesOut,
     StatusOut,
     SubmitIn,
     SubmitOut,
@@ -146,11 +145,6 @@ class ScannerService:
         The Control Room as the browser reaches it: the rail's Setups link
         opens its setups page (a setup is applied there, through Canopy);
         empty hides the link.
-    settables : SettablesSource, optional
-        The movable panel's list of numeric settables; defaults to the
-        GEECS DB beside the native device registry
-        (:class:`~geecs_scanner.service.settables.DbSettables` over
-        :class:`~geecs_scanner.service.native_settables.NativeSettables`).
     readback : ReadbackSource, optional
         Where a variable's live value comes from; defaults to the CA
         gateway, or a native axis's own IOC
@@ -177,7 +171,7 @@ class ScannerService:
     device_list : DeviceList, optional
         Every device with its variables
         (:class:`~geecs_scanner.service.device_list.DeviceList`); defaults to
-        the device files and the settables' own DB read.
+        the device files and the GEECS DB.
     """
 
     def __init__(
@@ -193,7 +187,6 @@ class ScannerService:
         portal_url: str = "",
         configurator_browser_url: str = "",
         control_room_browser_url: str = "",
-        settables: Any = None,
         readback: Any = None,
         heartbeat_path: Optional[Path] = None,
         scan_log_list: Any = None,
@@ -218,7 +211,6 @@ class ScannerService:
         self.configurator_browser_url = configurator_browser_url.rstrip("/")
         self.control_room_browser_url = control_room_browser_url.rstrip("/")
         self._preflight = preflight
-        self._settables = settables
         self._device_list = device_list
         self._warms = False  # warm_device_list was asked for
         self._readback = readback
@@ -258,35 +250,18 @@ class ScannerService:
         #: Counts reopens begun: a submit whose preflight straddled one is refused (it was judged on the old configs).
         self._reopen_generation = 0
 
-    # ----------------------------------------------------- settables + readback
+    # --------------------------------------------------- device list + readback
 
-    def settables(self) -> SettablesOut:
-        """Every numeric settable of the experiment, alias-first (the movable panel's list)."""
-        return self._settables_source().settables()
-
-    def _settables_source(self) -> Any:
-        """The injected list, else the DB's beside the native registry's (built once, no I/O)."""
-        if self._settables is None:
-            from geecs_scanner.service.native_settables import NativeSettables
-            from geecs_scanner.service.settables import DbSettables
-
-            self._settables = DbSettables(
-                self.experiment, native=NativeSettables(self.resolver, self.experiment)
-            )
-        return self._settables
-
-    def device_list(self) -> DeviceListOut:
-        """Every device with its variables, native and LabVIEW (any picker's list)."""
-        return self._device_list_source().devices()
+    def device_list(self, *, scannable: bool = False) -> DeviceListOut:
+        """Every device with its variables, native and LabVIEW (any picker's list); *scannable*: only what a scan or a move may name."""
+        return self._device_list_source().devices(scannable=scannable)
 
     def _device_list_source(self) -> Any:
         """The injected list, else the real one, built on first use."""
         if self._device_list is None:
             from geecs_scanner.service.device_list import DeviceList
 
-            self._device_list = DeviceList(
-                self.experiment, self.resolver, self._settables_source()
-            )
+            self._device_list = DeviceList(self.experiment, self.resolver)
         return self._device_list
 
     def warm_device_list(self) -> None:
@@ -346,7 +321,7 @@ class ScannerService:
 
         The service's one ``async`` method: it runs on the web app's event
         loop with ``/api/events``, so it takes no lock and reads no DB —
-        *units* come from the caller (the page has them from ``/api/settables``).
+        *units* come from the caller (the page has them from the device list).
         """
         from geecs_scanner.service.readback import parse_device_variable
 
@@ -1253,7 +1228,7 @@ class ScannerService:
 
     def _forget_device_lists(self) -> None:
         """Have the lists kept from the GEECS DB read again; an injected source without ``forget`` keeps none."""
-        for source in (self._settables, self._logged_variables, self._device_list):
+        for source in (self._logged_variables, self._device_list):
             forget = getattr(source, "forget", None)
             if forget is not None:
                 forget()

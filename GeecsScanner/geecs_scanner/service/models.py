@@ -567,30 +567,6 @@ class ScanLogOut(BaseModel):
     scan_number: Optional[int] = None
 
 
-class SettableOut(BaseModel):
-    """One numeric settable as the movable panel lists it."""
-
-    name: str = Field(
-        description="The canonical Device:Variable — what a request stores"
-    )
-    device: str
-    variable: str
-    alias: str = Field(
-        default="", description="The DB's curated short name; empty when none"
-    )
-    units: str = ""
-    min: Optional[float] = None
-    max: Optional[float] = None
-
-
-class SettablesOut(BaseModel):
-    """Every numeric settable of the experiment, aliased ones first."""
-
-    items: list[SettableOut] = Field(default_factory=list)
-    source: str = Field(description="db or demo")
-    detail: str = Field(default="", description="Why the list is empty, when it is")
-
-
 class DeviceVariableOut(BaseModel):
     """One variable of a device, as a setup or a picker names it."""
 
@@ -634,6 +610,10 @@ class DeviceVariableOut(BaseModel):
         default=None,
         description="What a trigger profile's write of it gives: a state's name (a bit's too, one of reads) or text, a number, or a whole number that fires it; null: the scan worker takes no such write, or it is not writable",
     )
+    scan_as: Optional[str] = Field(
+        default=None,
+        description="What a scan or a move names after the device's name to set this variable (current for current_sp); null: it cannot be scanned. On the one variable the write goes to",
+    )
     readback_pv: Optional[str] = Field(
         default=None,
         description="null: written only (a stop, a reset), so no check can name it",
@@ -650,11 +630,11 @@ class DeviceOut(BaseModel):
     description: str = ""
     connected: Optional[bool] = Field(
         default=None,
-        description="null: not known (no answer, or a record never processed)",
+        description="null: not known (no answer, a record never processed, or the scannable view, which does not ask)",
     )
     trigger_by_gateway: bool = Field(
         default=False,
-        description="A native device not in the registry yet, and in the GEECS DB: the scan worker writes a trigger profile's write of it through the gateway, by the DB's names, which are not the ones listed here",
+        description="A native device not in the registry yet, and in the GEECS DB: the scan worker writes a trigger profile's write of it through the gateway, by the DB's names, which are not the ones listed here; a scan names it so too, as the scannable view lists it",
     )
     variables: list[DeviceVariableOut] = Field(default_factory=list)
 

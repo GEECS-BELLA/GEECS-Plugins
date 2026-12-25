@@ -43,7 +43,6 @@ def build_service(
             DemoResolver,
             DemoLoggedVariables,
             DemoPresets,
-            DemoSettables,
             demo_device_list,
             demo_preflight,
         )
@@ -62,7 +61,6 @@ def build_service(
             portal_url=portal_url,
             configurator_browser_url=configurator_browser_url,
             control_room_browser_url=control_room_browser_url,
-            settables=DemoSettables(),
             readback=DemoReadback(client),
             scan_log_list=ScanLogList(
                 MemoryListStore(["U_Hexapod:ypos", "U_S1H:current"])

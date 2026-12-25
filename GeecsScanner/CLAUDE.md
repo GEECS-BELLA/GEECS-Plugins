@@ -40,16 +40,15 @@ geecs_scanner/
     scan_log_list.py the shared scan-log list (state-dir JSON, optimistic save) + the picker's logged variables
     ca_thread.py  the one persistent CA loop for blocking code (the metadata read, the gateway restart)
     gateway.py    the CA gateway's restart over its own command PV, for a reopen alone: the only PV write here
-    settables.py  the movable panel's list: GEECS-Core's numeric_settables over GeecsDb rows (kept until a reopen)
-                  beside the native registry's rows, one order
-    native_settables.py the native IOCs' scan axes (native_devices.yaml through the resolver, per request):
-                  PVs from the family files' set roles, units/limits from one CTRL read of each
-                  setpoint PV per request (Canopy's write gate's source)
+    db_read.py    CachedDbRead: one GEECS DB read, kept until a reopen (the device list's, the scan-log picker's)
+    native_axes.py the native IOCs' scan axes (native_devices.yaml): the name a scan gives each, the family role
+                  a set of it writes and its readback PV
     native_readback.py the PV that reads a native device's variable back: a scan axis, a family role or an
                   axis's role (GEECS-Schemas' step_role, the match Canopy writes a setup by), from both
                   device files, read per request; a name the device has not is refused, never the gateway's PV
-    device_list.py every device with its variables, native and LabVIEW (GET /api/device-list), over the settables' DB
-                  read, native_readback's DeviceFiles and one batched CA metadata read per request; the served
+    device_list.py every device with its variables, native and LabVIEW (GET /api/device-list), over the GEECS DB's
+                  rows, native_readback's DeviceFiles and one batched CA metadata read per request; what can be
+                  scanned (scan_as) is its rule, and ?scannable=true that part alone; the served
                   scanner warms its channels on a thread at start and after a reopen (a request waits 1 s, about 400 new channels)
     readback.py   one aioca caget of the gateway's readback PV (geecs_core.pv_naming), or a native device's
                   own (verbatim, a motor's .RBV); a value marked INVALID for anything but a value alarm
@@ -117,10 +116,10 @@ deploy/           the unit template + DEPLOYMENT.md
 - **Imports.** `geecs_bluesky.qs_client`, `geecs_bluesky.config_resolver`,
   `geecs_bluesky.plan_names`, `geecs_bluesky.trajectory` (hardware-free
   numerical expansion only), `geecs_schemas`, `geecs_web_theme`,
-  `geecs_core.db` (the settables list and the scan-log picker), `geecs_core.pv_naming` + `aioca`
+  `geecs_core.db` (the device list and the scan-log picker), `geecs_core.pv_naming` + `aioca`
   (the readback — the scanner reads gateway PVs directly, like the
-  preflight does through the client seam; the native axes' units and limits
-  on `service/native_settables.py`'s own CA thread, since GeecsBluesky's
+  preflight does through the client seam; the device list's metadata on
+  `service/ca_thread.py`'s own CA thread, since GeecsBluesky's
   one-shot reader lives under `devices`),
   `geecs_bluesky.environment_stamp` (what the worker's last open loaded), and
   `geecs_bluesky.tiled.spool` (the writer's heartbeat model and reader —
@@ -147,7 +146,14 @@ deploy/           the unit template + DEPLOYMENT.md
   that is written only). A set of a native bit is 0 or 1; a check reads its
   record's state name where it has one (`reads`, null when not known). What a
   trigger profile may write (`trigger`) is the worker's own resolution,
-  `qs_client.native_profile_writes`. The list holds every single value a
+  `qs_client.native_profile_writes`. What a scan or a move may name is
+  `scan_as`: a numeric settable of the GEECS DB by its own name, a native
+  scan axis (`native_axes`) by its registry name, on the one variable the set
+  writes (`current_sp` is scanned as `current`), whatever a panel's `allow`
+  says. The page's sweep and move pickers read `?scannable=true` alone
+  (`static/scannables.js` orders it and resolves typed text), never the whole
+  list: that is megabytes. In that view a device is native when the registry
+  has it, the worker's rule, so a panel-only device keeps its DB names. The list holds every single value a
   setup may write and every short one a check reads; arrays, images and
   read-only long text are not in it. While `complete` is false a source was
   never read, so a missing name is not yet wrong, nor what is listed final;
@@ -276,7 +282,7 @@ deploy/           the unit template + DEPLOYMENT.md
   (409) with the current list. The list has its own lock, never the
   client's, and an unreadable list stamps nothing rather than refusing a
   scan. The picker (`/api/logged-variables`) lists every experiment
-  variable with its `get='yes'` flag, kept like the settables; the
+  variable with its `get='yes'` flag, kept like the device list's rows; the
   page reads one readback per name when it loads or adds it, never polls.
   Not the configs repo: a list edited daily would keep that checkout
   dirty and, once committed, block `git pull` on the host.

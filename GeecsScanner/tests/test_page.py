@@ -665,60 +665,10 @@ def test_add_device_is_the_kit_drawer_picker() -> None:
 
 
 def test_the_move_variable_picker_can_be_typed_into(client: TestClient) -> None:
-    """Hundreds of settables behind a bare <select> is unusable; the picker filters as you type."""
+    """Hundreds of settings behind a bare <select> is unusable; the picker filters as you type."""
     html = client.get("/").text
     assert '<input id="mv-var" list="mv-variables"' in html
     assert '<datalist id="mv-variables">' in html
-
-
-def _settable_match(typed: str) -> str | None:
-    """Resolve *typed* against a fixed settable list, through the page's own function."""
-    _need_node()
-    source = (_PKG / "static/scanner.js").read_text()
-    harness = (
-        "var S = {settables: ["
-        "{name: 'U_S1H:Current', alias: 'Jet X'},"
-        "{name: 'U_Hexapod:ypos'},"
-        "{name: 'U_EMQ:Ch1', alias: 'shared'},"
-        "{name: 'U_EMQ:Ch2', alias: 'shared'}]};\n"
-        "function settableFor(name) {\n"
-        + _script_function(source, "settableFor")
-        + "\n}\nfunction settableMatch(text) {\n"
-        + _script_function(source, "settableMatch")
-        + "\n}\nvar m = settableMatch("
-        + json.dumps(typed)
-        + ");\nconsole.log(JSON.stringify(m ? m.name : null));"
-    )
-    result = subprocess.run(
-        ["node", "-"], input=harness, text=True, capture_output=True, check=True
-    )
-    return json.loads(result.stdout)
-
-
-def test_a_typed_variable_resolves_the_way_a_person_types_it() -> None:
-    """The picker is an input now: pasted whitespace and the wrong case still name the variable.
-
-    A <select> made those states unreachable; refusing them here would be a
-    regression dressed as validation. Only the canonical name is ever sent.
-    """
-    assert _settable_match("U_S1H:Current") == "U_S1H:Current"
-    assert (
-        _settable_match("  U_S1H:Current ") == "U_S1H:Current"
-    )  # pasted off a log line
-    assert _settable_match("u_s1h:current") == "U_S1H:Current"
-    assert _settable_match("U_S1H") is None  # a prefix is not a variable
-    assert _settable_match("   ") is None
-
-
-def test_the_alias_resolves_when_it_names_one_variable() -> None:
-    """The alias is what the labels show and what operators say, so typing it has to work.
-
-    An alias the DB has put on two variables names neither — the scanner
-    refuses rather than guessing which magnet was meant.
-    """
-    assert _settable_match("Jet X") == "U_S1H:Current"
-    assert _settable_match("jet x") == "U_S1H:Current"
-    assert _settable_match("shared") is None
 
 
 def test_start_confirms_the_scan_title_behind_a_checkbox(client: TestClient) -> None:

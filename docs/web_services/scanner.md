@@ -55,7 +55,9 @@ order the page does:
    `GET /api/configs/presets` and `GET /api/configs/presets/{name}`: what
    the worker can see, the presets on disk, and one preset's document.
    `GET /api/device-list` describes every device's variables: the name a
-   setup stores, units, limits, options and whether it can be written.
+   setup stores, units, limits, options, whether it can be written, and the
+   name a scan gives it (`scan_as`); `?scannable=true` lists only what can be
+   scanned.
 2. `POST /api/preflight` with the preset document. The answer is the list
    of questions an operator must acknowledge; nothing is queued.
 3. `POST /api/submit` with the preset, the acknowledged `check` names and
@@ -241,7 +243,8 @@ opens this page.
   run again). It is enabled only while the manager is ready, nothing runs
   and something waits. While the queue is stopped with items waiting, Add
   to Queue refuses until you start, remove or clear them.
-- **Devices · move** — every numeric settable variable of the experiment,
+- **Devices · move** — every setting a scan can use, the list the sweep's
+  variable field offers too: every numeric settable variable of the experiment,
   from the GEECS database and from the devices served by their own EPICS
   IOCs (`native_devices.yaml`: a supply's current, a motor's axes, with the
   units and limits their records hold), behind a type-ahead: type any
